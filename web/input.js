@@ -389,6 +389,7 @@ export function installInput({ stage, zoom, touchViewer, touchCursor, softKeyboa
   function setCommandForwarding(enabled) {
     commandPrefix = null;
     if (!enabled && !commandForwarding) return;
+    if (!enabled && wireHeld.size) releaseAll();
     commandForwarding = enabled;
     const suffix = ' (Command forwarding)';
     const label = stage.getAttribute('aria-label') || '';

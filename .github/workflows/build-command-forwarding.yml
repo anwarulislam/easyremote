@@ -41,6 +41,11 @@ jobs:
       - name: Test the viewer
         run: node --test tests/*.test.mjs
 
+      - name: Test native shortcut policy and encoding
+        run: |
+          swiftc macos/Sources/TailRemote/Platform/ViewerShortcuts.swift tests/ViewerShortcutTests.swift -o "$RUNNER_TEMP/shortcut-tests"
+          "$RUNNER_TEMP/shortcut-tests"
+
       - name: Build the ad hoc signed app and installer
         env:
           SIGN_IDENTITY: '-'

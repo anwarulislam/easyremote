@@ -751,3 +751,16 @@ test('forwarded Command+C uses the existing remote clipboard hook', () => {
   assert.equal(copies, 1);
   assert.equal(sent[0].modifiers, 8);
 });
+
+test('turning off Command forwarding releases keys that are still down', () => {
+  const { sent, input, dispatchKey } = createStageHarness();
+  input.setCommandForwarding(true);
+  dispatchKey('keydown', { code: 'F13', shiftKey: true, isTrusted: true, timeStamp: 1 });
+  dispatchKey('keyup', { code: 'F13', shiftKey: true, isTrusted: true, timeStamp: 2 });
+  dispatchKey('keydown', { code: 'KeyL', isTrusted: true, timeStamp: 3 });
+  input.setCommandForwarding(false);
+  assert.deepEqual(sent.map(e => [e.code, e.action, e.modifiers]), [
+    ['KeyL', 'down', 8],
+    ['KeyL', 'up', 0],
+  ]);
+});

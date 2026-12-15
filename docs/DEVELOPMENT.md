@@ -81,13 +81,39 @@ does not alter the preferences saved for direct browser visits. Close old viewer
 windows before switching modes. To test this behavior, run
 `TAILREMOTE_TEST_FORWARDING=on python3 tests/web_smoke.py` and repeat with `off`.
 
+## Capturing system shortcuts on the controlling Mac
+
+1. Quit the standalone TailRemote Shortcut helper and disable its browser extension.
+2. In the TailRemote menu bar, choose **Viewer → Choose Browser…**.
+3. Under **Viewer → Shortcut Settings**, enable **Capture System Shortcuts**.
+   This also enables **Command Forwarding** for Connect. Grant Accessibility
+   to TailRemote if prompted. Both features start off.
+4. Connect and click the remote desktop. Green means ready, orange indicates a
+   pause or access problem. Hover over the icon for status. Press **⌃⇧⌘.** to
+   pause from the remote desktop and use **Resume** in Shortcut Settings.
+5. To limit forwarding, choose **Forward Only ⌘Space**, or keep app/window
+   switching and ⌘Q local independently. Space never auto-repeats.
+
+By default, Connect trusts the selected browser and the exact scheme, host and
+port until TailRemote quits. Turn off **Trust Viewers Opened by Connect** to
+clear the list and require manual approval. **Add Trusted Viewer…** accepts a
+direct link, including a LAN URL. Trust applies to all displays on that origin.
+Only approve servers you control. Use HTTPS whenever possible. To remove a
+viewer, choose **Forget Trusted Viewer**. Changing browsers also clears trust.
+For direct links, turn on Command forwarding in the viewer as described below.
+
+The app checks the frontmost browser, focused Accessibility element and web
+area URL. It passes shortcuts through locally when it cannot verify the viewer.
+Some browsers may not expose the required Accessibility information.
+The standalone helper and the built-in tap should never run together.
+
 ## Forwarding Command shortcuts in the browser viewer
 
 For a macOS host, open **Stream → Advanced & diagnostics → Command forwarding**
 on a desktop viewer. The setting defaults to off and is saved per display.
 Disable any extension that already decodes the same shortcuts before enabling it.
 
-This mode requires a compatible keyboard helper on the controlling Mac.
+This mode requires native capture in TailRemote or a compatible keyboard helper on the controlling Mac.
 The viewer cannot capture shortcuts that the browser or macOS consumes first.
 The helper should only intercept shortcuts for a trusted viewer with keyboard
 focus on the remote desktop. The focused stage advertises readiness by

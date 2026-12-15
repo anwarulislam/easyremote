@@ -29,6 +29,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private let host = HostController()
     private let updater: AppUpdater
     var statusItem: NSStatusItem!
+    let shortcuts = ViewerShortcuts()
 
     init(updater: AppUpdater? = nil) {
         self.updater = updater ?? .shared
@@ -60,6 +61,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let menu = NSMenu()
         menu.delegate = self
         statusItem.menu = menu
+        if !uiTestMode {
+            shortcuts.onStatus = { [weak self] message, color in
+                self?.statusItem.button?.image = Self.makeStatusBarIcon(color)
+                self?.statusItem.button?.toolTip = "TailRemote — " + message
+            }
+            shortcuts.onPause = { [weak self] in self?.pauseShortcuts() }
+            applyShortcutSettings()
+        }
 
         let defaults = UserDefaults.standard
         if !uiTestMode && !defaults.bool(forKey: "ConfiguredLoginItem") {
@@ -194,6 +203,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     func applicationWillTerminate(_ notification: Notification) {
+        shortcuts.configure(enabled: false, paused: false)
         tailnetRecovery.stop()
         discoveryTask?.cancel()
         discoveryTask = nil
@@ -513,13 +523,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let settings = (browser, standalone, forwardCommands)
         if let previous = lastViewerLaunch[peerURL], previous == settings,
            focusExistingViewerWindow(peerName: peerName, host: peerURL.host, browser: browser) {
+            trustConnectedViewer(peerURL, browser)
             return (true, true)
         }
         var components = URLComponents(url: peerURL, resolvingAgainstBaseURL: false)
         components?.fragment = forwardCommands ? "command-forwarding=on" : "command-forwarding=off"
         guard let url = components?.url else { return (false, false) }
         let opened = await launchViewer(url, browser: browser, bundle: bundle, bundleID: bundleID, standalone: standalone)
-        if opened { lastViewerLaunch[peerURL] = settings } else { showBrowserError() }
+        if opened {
+            lastViewerLaunch[peerURL] = settings
+            trustConnectedViewer(peerURL, browser)
+        } else {
+            showBrowserError()
+        }
         return (opened, false)
     }
 
@@ -617,11 +633,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         return false
     }
 
-    private static func makeStatusBarIcon() -> NSImage {
+    private static func makeStatusBarIcon(_ color: NSColor? = nil) -> NSImage {
         let image = NSImage(size: NSSize(width: 18, height: 18), flipped: true) { _ in
             guard let ctx = NSGraphicsContext.current?.cgContext else { return false }
-            NSColor.black.setFill()
-            NSColor.black.setStroke()
+            (color ?? NSColor.black).setFill()
+            (color ?? NSColor.black).setStroke()
             // Map official TailRemote icon geometry (combined bbox x:245.2..799, y:294.4..785)
             // cleanly into an 18x18pt monochrome menu bar template icon.
             let scale: CGFloat = 16.0 / 554.0
@@ -700,7 +716,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             ctx.restoreGState()
             return true
         }
-        image.isTemplate = true
+        image.isTemplate = color == nil
         image.accessibilityDescription = "TailRemote"
         return image
     }
