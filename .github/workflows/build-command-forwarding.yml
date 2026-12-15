@@ -56,7 +56,7 @@ jobs:
           ditto -x -k macos/dist/TailRemote-*-arm64.zip "$RUNNER_TEMP/check"
           app="$RUNNER_TEMP/check/TailRemote.app"
           codesign --verify --deep --strict "$app"
-          lipo -verify_arch arm64 "$app/Contents/MacOS/TailRemote"
+          lipo "$app/Contents/MacOS/TailRemote" -verify_arch arm64
           grep -Fq 'Command forwarding' "$app/Contents/Resources/Web/app.js"
           cd macos/dist
           hdiutil verify TailRemote-*-arm64.dmg
