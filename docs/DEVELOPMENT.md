@@ -65,6 +65,27 @@ Output artifacts are written to `macos/dist/`.
 
 ---
 
+## Forwarding Command shortcuts in the browser viewer
+
+For a macOS host, open **Stream → Advanced & diagnostics → Command forwarding**
+on a desktop viewer. The setting defaults to off and is saved per display.
+Disable any extension that already decodes the same shortcuts before enabling it.
+
+This mode requires a compatible keyboard helper on the controlling Mac.
+The viewer cannot capture shortcuts that the browser or macOS consumes first.
+The helper should only intercept shortcuts for a trusted viewer with keyboard
+focus on the remote desktop. The focused stage advertises readiness by
+appending ` (Command forwarding)` to its localized accessibility label.
+The label alone does not establish trust in the page.
+
+While enabled, Shift+F13 through Shift+F20 are reserved. Before each redirected
+key press, repeat or release, the helper sends a shifted function key down
+and up, then the plain physical key event within 250 ms. The function key
+number is 13 plus the modifier bits (Shift 1, Control 2, Option 4). Command
+is implied. For example, Shift+F13 followed by Space forwards ⌘ Space.
+Normal modifier transitions still go through the viewer. Focus loss and
+input resets discard incomplete sequences. No host protocol changes are required.
+
 ## End-to-End Tests
 
 With a virtual display active on macOS, run the visual input fixture on the host:

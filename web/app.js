@@ -73,6 +73,7 @@ const DEFAULTS = {
   touch: 'trackpad',
   view: 'fit',
   hud: false,
+  commandForwarding: false,
 };
 
 startViewer();
@@ -105,6 +106,9 @@ function startViewer() {
     syncCursorBaked();
   };
   const getPrefs = () => prefs;
+  function syncCommandForwarding() {
+    input.setCommandForwarding(!touchViewer && host?.platform === 'macos' && prefs?.commandForwarding === true);
+  }
   const getCurrent = () => current;
   const beginSelection = () => ++selectionGeneration;
   const getSelectionGeneration = () => selectionGeneration;
@@ -302,6 +306,7 @@ function startViewer() {
     display = null;
     syncCursorBaked();
     prefs = null;
+    syncCommandForwarding();
     setSuppressAutoReconnect(true);
     try {
       const status = await api('/api/status');
@@ -377,6 +382,7 @@ function startViewer() {
       if (parsed && typeof parsed === 'object') saved = parsed;
     } catch {}
     prefs = Object.fromEntries(Object.entries(DEFAULTS).map(([key, value]) => [key, saved[key] ?? value]));
+    syncCommandForwarding();
     if (saved.dataSaver === undefined) {
       const oldBitrate = String(saved.maxBitrate ?? '');
       prefs.dataSaver = oldBitrate === '1' || oldBitrate === '6' || (typeof saved.fps === 'number' && saved.fps <= 30);
@@ -464,6 +470,7 @@ function startViewer() {
             display = null;
             syncCursorBaked();
             prefs = null;
+            syncCommandForwarding();
             setSuppressAutoReconnect(true);
             showConnection(t('conn.noDisplay'), true);
             $('addVirtualButton').hidden = status.virtualDisplays === false;
@@ -629,6 +636,7 @@ function startViewer() {
     if (event.persisted) load();
   });
   onLanguageChange(() => {
+    syncCommandForwarding();
     if (display) {
       setLabel('displayButton', display.name);
       $('displayButton').title = t('toolbar.displayTitle');

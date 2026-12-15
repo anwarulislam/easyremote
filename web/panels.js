@@ -539,6 +539,22 @@ export function installPanels({
     const details = el('details');
     const summary = el('summary', t('panel.advanced'));
     details.append(summary);
+    if (!touchViewer && getHost()?.platform === 'macos') {
+      segmentedField(
+        details,
+        t('panel.commandForwarding'),
+        [['off', t('panel.off')], ['on', t('panel.on')]],
+        prefs.commandForwarding ? 'on' : 'off',
+        (value) => {
+          const currentPrefs = getPrefs();
+          if (!currentPrefs) return;
+          currentPrefs.commandForwarding = value === 'on';
+          input.setCommandForwarding(currentPrefs.commandForwarding);
+          save();
+        },
+      );
+      details.append(el('p', t('panel.commandForwardingDesc'), 'sub'));
+    }
     const browserCodecs = window.RTCRtpReceiver?.getCapabilities?.('video')?.codecs;
     const supported = (getHost().codecs || []).filter(
       (c) => !browserCodecs || browserCodecs.some((b) => codecName(b.mimeType) === codecName(c)),

@@ -31,7 +31,10 @@ function createStageHarness(extraOpts = {}) {
   globalThis.requestAnimationFrame = (cb) => setTimeout(cb, 0);
   globalThis.cancelAnimationFrame = (id) => clearTimeout(id);
 
+  const attributes = new Map([['aria-label', 'Remote desktop']]);
   const stage = {
+    getAttribute: (key) => attributes.get(key),
+    setAttribute: (key, value) => attributes.set(key, value),
     style: {},
     classList: { toggle() {}, add() {}, remove() {} },
     addEventListener: (type, fn) => add(listeners, type, fn),
@@ -68,6 +71,7 @@ function createStageHarness(extraOpts = {}) {
     let prevented = false;
     const event = {
       type,
+      target: stage,
       code: '',
       key: '',
       keyCode: 0,
@@ -682,4 +686,68 @@ test('Non-Windows host passes Ctrl+Alt+End and Ctrl+Alt+Delete through as normal
       ['key', 'down', 'Delete'],
     ]);
   }
+});
+
+test('Command forwarding is opt-in and preserves the localized desktop label', () => {
+  const { sent, input, stage, dispatchKey } = createStageHarness();
+  const marker = { code: 'F13', shiftKey: true, isTrusted: true, timeStamp: 10 };
+  dispatchKey('keydown', marker);
+  dispatchKey('keyup', marker);
+  assert.deepEqual(sent.map(e => e.code), ['F13', 'F13']);
+  input.setCommandForwarding(true);
+  stage.setAttribute('aria-label', 'Bureau à distance');
+  input.setCommandForwarding(true);
+  input.setCommandForwarding(true);
+  assert.equal(stage.getAttribute('aria-label'), 'Bureau à distance (Command forwarding)');
+  input.setCommandForwarding(false);
+  assert.equal(stage.getAttribute('aria-label'), 'Bureau à distance');
+});
+
+test('Command prefixes restore all modifiers, repeats and releases without sending marker keys', () => {
+  const { sent, input, dispatchKey } = createStageHarness();
+  input.setCommandForwarding(true);
+  for (let bits = 0; bits < 8; bits++) {
+    const marker = { code: 'F' + (13 + bits), shiftKey: true, isTrusted: true, timeStamp: 10 };
+    for (const type of ['keydown', 'keydown', 'keyup']) {
+      assert.equal(dispatchKey('keydown', marker).prevented, true);
+      assert.equal(dispatchKey('keyup', marker).prevented, true);
+      dispatchKey(type, {
+        code: 'Space', isTrusted: true, timeStamp: 20, repeat: sent.length === 1,
+        getModifierState: name => name === 'CapsLock',
+      });
+    }
+    assert.deepEqual(sent.map(e => [e.code, e.action, e.modifiers, e.repeat]), [
+      ['Space', 'down', 24 | bits, false],
+      ['Space', 'down', 24 | bits, true],
+      ['Space', 'up', 16, false],
+    ]);
+    sent.length = 0;
+  }
+});
+
+test('Command prefixes cannot leak across keys, focus changes, timeouts or disabled mode', () => {
+  for (const reset of ['blur', 'timeout', 'disable', 'consumed', 'untrusted', 'child']) {
+    const { input, sent, dispatchKey, dispatchStage } = createStageHarness();
+    input.setCommandForwarding(true);
+    const marker = { code: 'F13', shiftKey: true, isTrusted: reset !== 'untrusted', timeStamp: 1 };
+    if (reset === 'child') marker.target = {};
+    dispatchKey('keydown', marker);
+    dispatchKey('keyup', marker);
+    if (reset === 'blur') dispatchStage('blur');
+    if (reset === 'disable') input.setCommandForwarding(false);
+    if (reset === 'consumed') dispatchKey('keydown', { code: 'KeyT', isTrusted: true, timeStamp: 2 });
+    dispatchKey('keydown', { code: 'KeyW', isTrusted: true, timeStamp: reset === 'timeout' ? 252 : 3 });
+    assert.equal(sent.at(-1).modifiers, 0, reset);
+  }
+});
+
+test('forwarded Command+C uses the existing remote clipboard hook', () => {
+  let copies = 0;
+  const { input, sent, dispatchKey } = createStageHarness({ onRemoteClipboardAction: () => { copies++; } });
+  input.setCommandForwarding(true);
+  dispatchKey('keydown', { code: 'F13', shiftKey: true, isTrusted: true, timeStamp: 10 });
+  dispatchKey('keyup', { code: 'F13', shiftKey: true, isTrusted: true, timeStamp: 11 });
+  dispatchKey('keydown', { code: 'KeyC', isTrusted: true, timeStamp: 12 });
+  assert.equal(copies, 1);
+  assert.equal(sent[0].modifiers, 8);
 });

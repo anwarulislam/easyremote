@@ -382,9 +382,39 @@ export function installInput({ stage, zoom, touchViewer, touchCursor, softKeyboa
     { passive: false },
   );
 
+  // A local helper can send a Shift+F13…F20 prefix followed by a plain key
+  // to avoid triggering the viewer browser's own Command shortcuts.
+  let commandForwarding = false;
+  let commandPrefix = null;
+  function setCommandForwarding(enabled) {
+    commandPrefix = null;
+    if (!enabled && !commandForwarding) return;
+    commandForwarding = enabled;
+    const suffix = ' (Command forwarding)';
+    const label = stage.getAttribute('aria-label') || '';
+    if (enabled && !label.endsWith(suffix)) stage.setAttribute('aria-label', label + suffix);
+    if (!enabled && label.endsWith(suffix)) stage.setAttribute('aria-label', label.slice(0, -suffix.length));
+  }
+
   function hardwareKey(event) {
     if (!event.code || event.code === 'Unidentified') return;
     const down = event.type === 'keydown';
+    let mods = eventModifiers(event);
+    if (commandForwarding && event.isTrusted && event.target === stage) {
+      if ((mods & 15) === 1 && /^F(1[3-9]|20)$/.test(event.code)) {
+        event.preventDefault();
+        if (down) {
+          commandPrefix = { mods: 8 | (Number(event.code.slice(1)) - 13), time: event.timeStamp };
+        }
+        return;
+      }
+      const prefix = commandPrefix;
+      commandPrefix = null;
+      if (prefix && event.timeStamp >= prefix.time && event.timeStamp - prefix.time <= 250) {
+        mods = prefix.mods | (mods & 16);
+        event.preventDefault();
+      }
+    }
     if (down && getHost?.()?.platform === 'windows' &&
         event.ctrlKey && event.altKey && !event.metaKey &&
         (event.code === 'End' || event.code === 'Delete')) {
@@ -392,9 +422,8 @@ export function installInput({ stage, zoom, touchViewer, touchCursor, softKeyboa
       if (!event.repeat) sendSas();
       return;
     }
-    if (down && !event.repeat && onBeforePaste && event.code === 'KeyV' &&
-        ((event.metaKey && !event.shiftKey) || event.ctrlKey) && !event.altKey) {
-      const mods = eventModifiers(event);
+    const clipboardShortcut = ((mods & 9) === 8 || (mods & 2) !== 0) && !(mods & 4);
+    if (down && !event.repeat && onBeforePaste && event.code === 'KeyV' && clipboardShortcut) {
       held.add(event.code);
       clearPendingPaste();
       let resolvePaste;
@@ -417,7 +446,7 @@ export function installInput({ stage, zoom, touchViewer, touchCursor, softKeyboa
     }
     if (down && !event.repeat && onRemoteClipboardAction &&
         (event.code === 'KeyC' || event.code === 'KeyX') &&
-        ((event.metaKey && !event.shiftKey) || event.ctrlKey) && !event.altKey) {
+        clipboardShortcut) {
       enqueue(() => onRemoteClipboardAction());
     }
     event.preventDefault();
@@ -427,7 +456,7 @@ export function installInput({ stage, zoom, touchViewer, touchCursor, softKeyboa
       held.delete(event.code);
       if (latched.delete(event.code)) onModifiersChange?.();
     }
-    key(down ? 'down' : 'up', event.code, eventModifiers(event), event.repeat);
+    key(down ? 'down' : 'up', event.code, mods, event.repeat);
   }
   stage.addEventListener('keydown', hardwareKey);
   stage.addEventListener('keyup', hardwareKey);
@@ -488,6 +517,7 @@ export function installInput({ stage, zoom, touchViewer, touchCursor, softKeyboa
     wireHeld.clear();
     latched.clear();
     pendingModReleases.clear();
+    commandPrefix = null;
     if (hadLatched) onModifiersChange?.();
     const buttonsToRelease = wireButtons | state.buttons;
     for (let button = 0; button < buttonBits.length; button++)
@@ -514,6 +544,7 @@ export function installInput({ stage, zoom, touchViewer, touchCursor, softKeyboa
     wireHeld.clear();
     latched.clear();
     pendingModReleases.clear();
+    commandPrefix = null;
     if (hadLatched) onModifiersChange?.();
     state.buttons = 0;
     wireButtons = 0;
@@ -528,6 +559,7 @@ export function installInput({ stage, zoom, touchViewer, touchCursor, softKeyboa
   });
   return {
     releaseAll,
+    setCommandForwarding,
     sendSas,
     openSoftKeyboard,
     closeSoftKeyboard,

@@ -424,6 +424,26 @@ def main() -> int:
             if mac_after != {"label": "Matched (1280 × 800)", "disabled": True, "dotHidden": True}:
                 raise RuntimeError(f"Notched macOS fullscreen post-match mismatch: {mac_after!r}")
 
+            forwarding = cdp.evaluate(
+                """(() => {
+                  document.getElementById('qualityButton').click();
+                  const stage = document.getElementById('stage');
+                  const label = stage.getAttribute('aria-label');
+                  const [off, on] = document.querySelectorAll('#panel details [aria-label="Command forwarding"] button');
+                  const initial = off.getAttribute('aria-pressed') === 'true';
+                  on.click();
+                  const advertised = stage.getAttribute('aria-label') === label + ' (Command forwarding)';
+                  const saved = JSON.parse(localStorage.getItem('tailremote.display.mac-1')).commandForwarding;
+                  off.click();
+                  const restored = stage.getAttribute('aria-label') === label;
+                  on.click();
+                  return { initial, advertised, saved, restored };
+                })()""",
+                session_id,
+            )
+            if not forwarding or not all(forwarding.values()):
+                raise RuntimeError(f"Command forwarding toggle failed: {forwarding!r}")
+
             # 2) Notched MacBook fullscreen against Windows host
             status_state["platform"] = "windows"
             win_modes[:] = [{"width": 2560, "height": 1664}, {"width": 2560, "height": 1600}]
@@ -442,6 +462,8 @@ def main() -> int:
             ]
             mode_requests.clear()
             load_display_and_open_panel("win-1")
+            if cdp.evaluate("document.getElementById('stage').getAttribute('aria-label').includes('(Command forwarding)')", session_id):
+                raise RuntimeError("Command forwarding leaked to another display")
             win_before = read_match_state()
             if win_before != {"label": "Match my screen (2560 × 1600)", "disabled": False, "dotHidden": False}:
                 raise RuntimeError(f"Notched Windows fullscreen pre-match mismatch: {win_before!r}")
