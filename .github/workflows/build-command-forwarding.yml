@@ -52,7 +52,7 @@ jobs:
           app="$RUNNER_TEMP/check/TailRemote.app"
           codesign --verify --deep --strict "$app"
           lipo -verify_arch arm64 "$app/Contents/MacOS/TailRemote"
-          grep -Fq 'Command forwarding' "$app/Contents/Resources/Web/input.js"
+          grep -Fq 'Command forwarding' "$app/Contents/Resources/Web/app.js"
           cd macos/dist
           hdiutil verify TailRemote-*-arm64.dmg
           shasum -a 256 *.dmg *.zip > SHA256SUMS
