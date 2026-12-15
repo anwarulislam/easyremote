@@ -52,9 +52,20 @@ struct ShortcutPolicy {
 
 // Owned by AppDelegate. Both the tap and the timer run on the main run loop.
 final class ViewerShortcuts {
+    enum Decoder {
+        case automatic, legacy
+
+        init?(label: String) {
+            if label.hasSuffix(" (Command forwarding: automatic)") { self = .automatic }
+            else if label.hasSuffix(" (Command forwarding)") { self = .legacy }
+            else { return nil }
+        }
+    }
+
     struct Route: Equatable {
         let pid: pid_t
         let url: URL
+        let decoder: Decoder
     }
 
     var onStatus: ((String, NSColor?) -> Void)?
@@ -139,7 +150,7 @@ final class ViewerShortcuts {
         if tap == nil { startTap() }
         guard tap != nil else { return state("Keyboard access unavailable", .systemOrange) }
         if focusedRoute(app) != nil { state("Forwarding Command shortcuts", .systemGreen) }
-        else { state("Focus a trusted desktop with Command forwarding on") }
+        else { state("Focus a trusted desktop with forwarding set to Automatic or On") }
     }
 
     private func activeBrowser() -> NSRunningApplication? {
@@ -160,9 +171,14 @@ final class ViewerShortcuts {
         guard let focus = attribute(root, "AXFocusedUIElement"),
               CFGetTypeID(focus) == AXUIElementGetTypeID() else { return nil }
         var element = focus as! AXUIElement
-        guard ["AXDescription", "AXTitle", "AXHelp"].contains(where: {
-            (attribute(element, $0) as? String)?.hasSuffix(" (Command forwarding)") == true
-        }) else { return nil }
+        var decoder: Decoder?
+        for key in ["AXDescription", "AXTitle", "AXHelp"] {
+            if let label = attribute(element, key) as? String, let mode = Decoder(label: label) {
+                decoder = mode
+                break
+            }
+        }
+        guard let decoder else { return nil }
 
         // A page can choose its own label. Also verify the browser and enclosing web area.
         for _ in 0..<12 {
@@ -174,7 +190,7 @@ final class ViewerShortcuts {
             guard let url = (address as? URL) ?? (address as? String).flatMap(URL.init(string:)),
                   let origin = ViewerOrigin.viewer(url), let browser = trusted[origin],
                   browser == app.bundleURL?.standardizedFileURL, app.isActive else { return nil }
-            return Route(pid: pid, url: url)
+            return Route(pid: pid, url: url, decoder: decoder)
         }
         return nil
     }
@@ -209,7 +225,7 @@ final class ViewerShortcuts {
             else if !policy.forwards(key, event.flags, repeating: true) { return nil }
             guard let app = activeBrowser(), app.processIdentifier == route.pid,
                   focusedRoute(app) == route else { return nil }
-            deliver(event, to: route.pid)
+            deliver(event, to: route)
             return nil
         }
         held.removeValue(forKey: key)
@@ -221,31 +237,33 @@ final class ViewerShortcuts {
             for (code, owner) in held where owner == route {
                 if let up = CGEvent(keyboardEventSource: nil, virtualKey: CGKeyCode(code), keyDown: false) {
                     up.flags = []
-                    deliver(up, to: route.pid)
+                    deliver(up, to: route)
                 }
             }
             onPause?()
             return nil
         }
-        guard deliver(event, to: route.pid) else { return pass }
+        guard deliver(event, to: route) else { return pass }
         held[key] = route
         return nil
     }
 
     @discardableResult
-    private func deliver(_ event: CGEvent, to pid: pid_t) -> Bool {
-        guard let events = Self.encoded(event) else { return false }
-        for output in events { output.postToPid(pid) }
+    private func deliver(_ event: CGEvent, to route: Route) -> Bool {
+        guard let events = Self.encoded(event, decoder: route.decoder) else { return false }
+        for output in events { output.postToPid(route.pid) }
         return true
     }
 
-    static func encoded(_ event: CGEvent) -> [CGEvent]? {
+    static func encoded(_ event: CGEvent, decoder: Decoder) -> [CGEvent]? {
         guard let copy = event.copy() else { return nil }
         if event.flags.contains(.maskCommand) {
             let marker = ShortcutPolicy.marker(event.flags)
             guard let down = CGEvent(keyboardEventSource: nil, virtualKey: marker, keyDown: true),
                   let up = CGEvent(keyboardEventSource: nil, virtualKey: marker, keyDown: false) else { return nil }
             down.flags = [.maskSecondaryFn, .maskShift]
+            // Automatic mode leaves the legacy Shift+F13…F20 keys alone.
+            if decoder == .automatic { down.flags.insert(.maskControl) }
             up.flags = down.flags
             copy.flags.subtract(ShortcutPolicy.modifiers)
             return [down, up, copy]

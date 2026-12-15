@@ -18,6 +18,13 @@ enum ViewerShortcutTests {
         let relay = ViewerShortcuts()
         relay.allow(allowed, in: URL(fileURLWithPath: "/Applications/Example.app"))
         precondition(relay.trusted.count == 1)
+        // Connect can register a viewer before the capture preference changes.
+        relay.configure(enabled: true, paused: true)
+        relay.configure(enabled: false, paused: false)
+        precondition(relay.trusted[allowed] != nil)
+        precondition(ViewerShortcuts.Decoder(label: "Remote desktop") == nil)
+        precondition(ViewerShortcuts.Decoder(label: "Remote desktop (Command forwarding)") == .legacy)
+        precondition(ViewerShortcuts.Decoder(label: "Bureau à distance (Command forwarding: automatic)") == .automatic)
         relay.forget(allowed)
         precondition(relay.trusted.isEmpty)
 
@@ -48,7 +55,7 @@ enum ViewerShortcutTests {
             for down in [true, false] {
                 let key = CGEvent(keyboardEventSource: nil, virtualKey: CGKeyCode(kVK_ANSI_T), keyDown: down)!
                 key.flags = flags
-                let output = ViewerShortcuts.encoded(key)!
+                let output = ViewerShortcuts.encoded(key, decoder: .legacy)!
                 precondition(output.map(\.type) == [.keyDown, .keyUp, key.type])
                 for prefix in output.prefix(2) {
                     precondition(prefix.getIntegerValueField(.keyboardEventKeycode) == marker)
@@ -56,8 +63,15 @@ enum ViewerShortcutTests {
                 }
                 precondition(output[2].flags == .maskAlphaShift && key.flags == flags)
                 precondition(output[2].getIntegerValueField(.keyboardEventKeycode) == kVK_ANSI_T)
+                let automatic = ViewerShortcuts.encoded(key, decoder: .automatic)!
+                precondition(automatic.map(\.type) == [.keyDown, .keyUp, key.type])
+                for prefix in automatic.prefix(2) {
+                    precondition(prefix.getIntegerValueField(.keyboardEventKeycode) == marker)
+                    precondition(prefix.flags == [.maskSecondaryFn, .maskShift, .maskControl])
+                }
+                precondition(automatic[2].flags == .maskAlphaShift)
                 key.flags = []
-                precondition(ViewerShortcuts.encoded(key)?.count == 1)
+                precondition(ViewerShortcuts.encoded(key, decoder: .legacy)?.count == 1)
             }
         }
         print("PASS: viewer trust, shortcut policy, eight modifier combinations and key releases")

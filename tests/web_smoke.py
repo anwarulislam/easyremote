@@ -412,8 +412,8 @@ def main() -> int:
             ]
             mode_requests.clear()
             if forwarding_mode:
-                # Native launches must override, but never overwrite, the browser preference.
-                saved_pref = json.dumps({"commandForwarding": forwarding_mode == "off"})
+                # Older viewers wrote false for untouched displays.
+                saved_pref = json.dumps({"commandForwarding": False})
                 cdp.evaluate(f"localStorage.setItem('tailremote.display.mac-1', '{saved_pref}')", session_id)
             load_display_and_open_panel("mac-1")
             mac_before = read_match_state()
@@ -435,24 +435,29 @@ def main() -> int:
                 """(() => {
                   document.getElementById('qualityButton').click();
                   const stage = document.getElementById('stage');
-                  const [off, on] = document.querySelectorAll('#panel details [aria-label="Command forwarding"] button');
-                  const initial = on.getAttribute('aria-pressed') === 'true';
-                  off.click();
-                  const base = stage.getAttribute('aria-label');
-                  on.click();
-                  const advertised = stage.getAttribute('aria-label') === base + ' (Command forwarding)';
-                  const saved = JSON.parse(localStorage.getItem('tailremote.display.mac-1')).commandForwarding;
-                  off.click();
-                  const restored = stage.getAttribute('aria-label') === base;
-                  on.click();
-                  return { initial, advertised, saved, restored };
+                  const mode = [...document.querySelectorAll('#panel details select')].find(
+                    el => el.closest('label').textContent.includes('Command forwarding'));
+                  const initial = mode.value;
+                  const set = value => {
+                    mode.value = value;
+                    mode.dispatchEvent(new Event('change'));
+                    return stage.getAttribute('aria-label');
+                  };
+                  const base = set('off');
+                  const legacy = set('on') === base + ' (Command forwarding)';
+                  const automatic = set('auto') === base + ' (Command forwarding: automatic)';
+                  const restored = set('off') === base;
+                  const saved = JSON.parse(localStorage.getItem('tailremote.display.mac-1')).commandForwardingMode;
+                  set('auto');
+                  return { initial, legacy, automatic, saved, restored };
                 })()""",
                 session_id,
             )
             if forwarding != {
-                "initial": forwarding_mode == "on",
-                "advertised": True,
-                "saved": forwarding_mode != "on",
+                "initial": "on" if forwarding_mode == "on" else "auto",
+                "legacy": True,
+                "automatic": True,
+                "saved": "off",
                 "restored": True,
             }:
                 raise RuntimeError(f"Command forwarding toggle failed: {forwarding!r}")
@@ -475,7 +480,7 @@ def main() -> int:
             ]
             mode_requests.clear()
             load_display_and_open_panel("win-1")
-            if cdp.evaluate("document.getElementById('stage').getAttribute('aria-label').includes('(Command forwarding)')", session_id):
+            if cdp.evaluate("document.getElementById('stage').getAttribute('aria-label').includes('(Command forwarding')", session_id):
                 raise RuntimeError("Command forwarding leaked to another display")
             win_before = read_match_state()
             if win_before != {"label": "Match my screen (2560 × 1600)", "disabled": False, "dotHidden": False}:

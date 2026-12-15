@@ -74,20 +74,18 @@ Select the app again if it moves. Supported Chromium browsers offer **Browser Ta
 and **Standalone Window**. Yab receives a normal link and controls window
 placement through its own Small Window settings.
 
-**Command Forwarding** defaults to off. Connect sends the setting to the bundled
-viewer via a URL fragment (`#command-forwarding=on` or `#command-forwarding=off`).
-Use this build on both Macs. The setting applies to a newly opened viewer and
-does not alter the preferences saved for direct browser visits. Close old viewer
-windows before switching modes. To test this behavior, run
-`TAILREMOTE_TEST_FORWARDING=on python3 tests/web_smoke.py` and repeat with `off`.
+**Command Forwarding** starts off. Install the updated app on both Macs and
+reload any pre-update viewer tabs once. Subsequent native setting changes apply
+to already-open trusted desktops without reconnecting, including tabs opened
+before capture was enabled.
 
 ## Capturing system shortcuts on the controlling Mac
 
 1. Quit the standalone TailRemote Shortcut helper and disable its browser extension.
 2. In the TailRemote menu bar, choose **Viewer → Choose Browser…**.
 3. Under **Viewer → Shortcut Settings**, enable **Capture System Shortcuts**.
-   This also enables **Command Forwarding** for Connect. Grant Accessibility
-   to TailRemote if prompted. Both features start off.
+   This is the same switch as **Viewer → Command Forwarding**. Grant
+   Accessibility to TailRemote if prompted.
 4. Connect and click the remote desktop. Green means ready, orange indicates a
    pause or access problem. Hover over the icon for status. Press **⌃⇧⌘.** to
    pause from the remote desktop and use **Resume** in Shortcut Settings.
@@ -95,12 +93,13 @@ windows before switching modes. To test this behavior, run
    switching and ⌘Q local independently. Space never auto-repeats.
 
 By default, Connect trusts the selected browser and the exact scheme, host and
-port until TailRemote quits. Turn off **Trust Viewers Opened by Connect** to
+port until TailRemote quits, even when capture is initially off. Disabling
+capture immediately stops forwarding without clearing trust. Turn off **Trust Viewers Opened by Connect** to
 clear the list and require manual approval. **Add Trusted Viewer…** accepts a
 direct link, including a LAN URL. Trust applies to all displays on that origin.
 Only approve servers you control. Use HTTPS whenever possible. To remove a
 viewer, choose **Forget Trusted Viewer**. Changing browsers also clears trust.
-For direct links, turn on Command forwarding in the viewer as described below.
+After restarting TailRemote, use Connect or add the address again.
 
 The app checks the frontmost browser, focused Accessibility element and web
 area URL. It passes shortcuts through locally when it cannot verify the viewer.
@@ -110,21 +109,24 @@ The standalone helper and the built-in tap should never run together.
 ## Forwarding Command shortcuts in the browser viewer
 
 For a macOS host, open **Stream → Advanced & diagnostics → Command forwarding**
-on a desktop viewer. The setting defaults to off and is saved per display.
-Disable any extension that already decodes the same shortcuts before enabling it.
+on a desktop viewer. Each display has three modes.
 
-This mode requires native capture in TailRemote or a compatible keyboard helper on the controlling Mac.
-The viewer cannot capture shortcuts that the browser or macOS consumes first.
-The helper should only intercept shortcuts for a trusted viewer with keyboard
-focus on the remote desktop. The focused stage advertises readiness by
-appending ` (Command forwarding)` to its localized accessibility label.
-The label alone does not establish trust in the page.
+- **Automatic** (default) follows the native app on the controlling Mac.
+- **Off** opts this display out, even when native capture is enabled.
+- **On** supports older keyboard helpers and the native app.
 
-While enabled, Shift+F13 through Shift+F20 are reserved. Before each redirected
-key press, repeat or release, the helper sends a shifted function key down
-and up, then the plain physical key event within 250 ms. The function key
+Disable any extension that already decodes shortcuts. The viewer advertises
+decoder support by appending ` (Command forwarding: automatic)` or
+` (Command forwarding)` to the focused desktop's localized accessibility label.
+Off removes both labels. Only the native app can intercept system shortcuts.
+It checks trust and focus before sending each shortcut. No polling from the
+page, injected scripts or navigation are needed to change capture state.
+
+Automatic reserves Ctrl+Shift+F13 through Ctrl+Shift+F20. On uses the previous
+Shift+F13 through Shift+F20 protocol. Each marker consists of a key down and up,
+followed by the plain physical key event within 250 ms. The function key
 number is 13 plus the modifier bits (Shift 1, Control 2, Option 4). Command
-is implied. For example, Shift+F13 followed by Space forwards ⌘ Space.
+is implied. For example, Ctrl+Shift+F13 followed by Space forwards ⌘ Space.
 Normal modifier transitions still go through the viewer. Focus loss and
 input resets discard incomplete sequences. No host protocol changes are required.
 

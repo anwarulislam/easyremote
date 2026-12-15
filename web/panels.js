@@ -540,16 +540,16 @@ export function installPanels({
     const summary = el('summary', t('panel.advanced'));
     details.append(summary);
     if (!touchViewer && getHost()?.platform === 'macos') {
-      segmentedField(
+      selectField(
         details,
         t('panel.commandForwarding'),
-        [['off', t('panel.off')], ['on', t('panel.on')]],
-        prefs.commandForwarding ? 'on' : 'off',
+        [['auto', t('panel.automatic')], ['off', t('panel.off')], ['on', t('panel.on')]],
+        prefs.commandForwardingMode,
         (value) => {
           const currentPrefs = getPrefs();
           if (!currentPrefs) return;
-          currentPrefs.commandForwarding = value === 'on';
-          input.setCommandForwarding(currentPrefs.commandForwarding);
+          currentPrefs.commandForwardingMode = value;
+          input.setCommandForwarding(value);
           save();
         },
       );

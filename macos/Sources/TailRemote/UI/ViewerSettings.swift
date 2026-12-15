@@ -6,7 +6,6 @@ extension AppDelegate {
         static let browser = "viewer.browser"
         static let system = "viewer.systemDefault"
         static let tab = "viewer.openInTab"
-        static let forwarding = "viewer.commandForwarding"
         static let capture = "viewer.capture"
         static let paused = "viewer.paused"
         static let space = "viewer.spaceOnly"
@@ -18,7 +17,6 @@ extension AppDelegate {
 
     private var chosenBrowser: URL? { UserDefaults.standard.url(forKey: ViewerKey.browser) }
     private var useSystemBrowser: Bool { UserDefaults.standard.bool(forKey: ViewerKey.system) }
-    var forwardCommands: Bool { UserDefaults.standard.bool(forKey: ViewerKey.forwarding) }
     var useAppMode: Bool { !UserDefaults.standard.bool(forKey: ViewerKey.tab) }
 
     func viewerBrowser(for url: URL) -> URL? {
@@ -54,8 +52,9 @@ extension AppDelegate {
             menu.addItem(withTitle: id == "dev.serafim.fast" ? "Window managed by Yab" : "Browser handles window placement", action: nil, keyEquivalent: "")
         }
         menu.addItem(.separator())
-        option("Command Forwarding", #selector(toggleCommandForwarding), checked: forwardCommands)
-        menu.items.last?.toolTip = "Enable the viewer decoder on Connect. Turn on system capture under Shortcut Settings to use this Mac."
+        option("Command Forwarding", #selector(changeShortcutSetting(_:)), checked: captureEnabled)
+        menu.items.last?.representedObject = ViewerKey.capture
+        menu.items.last?.toolTip = "Capture Command shortcuts in trusted viewers, including tabs already open."
         menu.addItem(withTitle: "Shortcut Settings", action: nil, keyEquivalent: "").submenu = shortcutMenu()
         return menu
     }
@@ -87,23 +86,11 @@ extension AppDelegate {
 
     @objc private func openInTab() { UserDefaults.standard.set(true, forKey: ViewerKey.tab) }
     @objc private func openInWindow() { UserDefaults.standard.set(false, forKey: ViewerKey.tab) }
-    @objc private func toggleCommandForwarding() {
-        UserDefaults.standard.set(!forwardCommands, forKey: ViewerKey.forwarding)
-        if !forwardCommands {
-            UserDefaults.standard.set(false, forKey: ViewerKey.capture)
-            shortcuts.forget()
-        }
-        applyShortcutSettings()
-    }
-}
 
-extension AppDelegate {
-    private var captureEnabled: Bool {
-        forwardCommands && UserDefaults.standard.bool(forKey: ViewerKey.capture)
-    }
+    private var captureEnabled: Bool { UserDefaults.standard.bool(forKey: ViewerKey.capture) }
 
     func trustConnectedViewer(_ url: URL, _ browser: URL) {
-        guard captureEnabled, !UserDefaults.standard.bool(forKey: ViewerKey.manual),
+        guard !UserDefaults.standard.bool(forKey: ViewerKey.manual),
               let origin = ViewerOrigin.viewer(url) else { return }
         shortcuts.allow(origin, in: browser)
     }
@@ -175,15 +162,12 @@ extension AppDelegate {
                 alert.informativeText = """
                 Accessibility lets TailRemote intercept keyboard events system-wide. It forwards Command shortcuts only while a trusted remote desktop has focus in your chosen browser.
 
-                Quit the separate TailRemote Shortcut app and disable its extension first. Press ⌃⇧⌘. to pause. Reconnect to activate the viewer.
+                Quit the separate TailRemote Shortcut app and disable its extension first. Press ⌃⇧⌘. to pause. Existing trusted tabs follow this setting in Automatic mode.
                 """
                 alert.addButton(withTitle: "Enable")
                 alert.addButton(withTitle: "Cancel")
                 guard alert.runModal() == .alertFirstButtonReturn else { return }
-                defaults.set(true, forKey: ViewerKey.forwarding)
                 if !AXIsProcessTrusted() { _ = PlatformPermissions.request("control") }
-            } else {
-                shortcuts.forget()
             }
             defaults.set(false, forKey: ViewerKey.paused)
         }
@@ -199,7 +183,7 @@ extension AppDelegate {
     @objc private func addTrustedViewer() {
         let alert = NSAlert()
         alert.messageText = "Trust a viewer in the selected browser"
-        alert.informativeText = "Enter a TailRemote URL. All displays at this address and port will be trusted until TailRemote quits. Enable Command forwarding in the viewer’s Stream settings."
+        alert.informativeText = "Enter a TailRemote URL. All displays at this address and port will be trusted until TailRemote quits. Leave Command forwarding on Automatic in the viewer’s Stream settings."
         let field = ViewerAddressField(frame: NSRect(x: 0, y: 0, width: 340, height: 24))
         field.placeholderString = "https://your-mac:7443"
         alert.accessoryView = field

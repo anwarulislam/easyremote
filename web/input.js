@@ -384,25 +384,29 @@ export function installInput({ stage, zoom, touchViewer, touchCursor, softKeyboa
 
   // A local helper can send a Shift+F13…F20 prefix followed by a plain key
   // to avoid triggering the viewer browser's own Command shortcuts.
-  let commandForwarding = false;
+  // Advertise decoder capability, not capture state. Only the native app decides
+  // whether to send a shortcut, so an open tab needs no reload or polling.
+  const forwardingLabels = { auto: ' (Command forwarding: automatic)', on: ' (Command forwarding)', off: '' };
+  let commandForwarding = 'off';
   let commandPrefix = null;
-  function setCommandForwarding(enabled) {
+  function setCommandForwarding(mode) {
     commandPrefix = null;
-    if (!enabled && !commandForwarding) return;
-    if (!enabled && wireHeld.size) releaseAll();
-    commandForwarding = enabled;
-    const suffix = ' (Command forwarding)';
+    if (mode !== commandForwarding && commandForwarding !== 'off' && wireHeld.size) releaseAll();
     const label = stage.getAttribute('aria-label') || '';
-    if (enabled && !label.endsWith(suffix)) stage.setAttribute('aria-label', label + suffix);
-    if (!enabled && label.endsWith(suffix)) stage.setAttribute('aria-label', label.slice(0, -suffix.length));
+    const suffix = forwardingLabels[commandForwarding];
+    const base = suffix && label.endsWith(suffix) ? label.slice(0, -suffix.length) : label;
+    commandForwarding = mode;
+    const next = base + forwardingLabels[mode];
+    if (next !== label) stage.setAttribute('aria-label', next);
   }
 
   function hardwareKey(event) {
     if (!event.code || event.code === 'Unidentified') return;
     const down = event.type === 'keydown';
     let mods = eventModifiers(event);
-    if (commandForwarding && event.isTrusted && event.target === stage) {
-      if ((mods & 15) === 1 && /^F(1[3-9]|20)$/.test(event.code)) {
+    if (commandForwarding !== 'off' && event.isTrusted && event.target === stage) {
+      const markerMods = commandForwarding === 'auto' ? 3 : 1;
+      if ((mods & 15) === markerMods && /^F(1[3-9]|20)$/.test(event.code)) {
         event.preventDefault();
         if (down) {
           commandPrefix = { mods: 8 | (Number(event.code.slice(1)) - 13), time: event.timeStamp };

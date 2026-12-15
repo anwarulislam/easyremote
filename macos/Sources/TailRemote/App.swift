@@ -511,7 +511,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
     private weak var hubModel: HubViewModel?
 
-    private var lastViewerLaunch: [URL: (browser: URL, standalone: Bool, forwarding: Bool)] = [:]
+    private var lastViewerLaunch: [URL: (browser: URL, standalone: Bool)] = [:]
 
     private func openViewerURL(_ peerURL: URL, peerName: String) async -> (opened: Bool, focusedExisting: Bool) {
         guard let browser = viewerBrowser(for: peerURL), let bundle = Bundle(url: browser),
@@ -520,16 +520,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             return (false, false)
         }
         let standalone = useAppMode && Self.chromiumAppModeBundleIDs.contains(bundleID)
-        let settings = (browser, standalone, forwardCommands)
+        let settings = (browser, standalone)
         if let previous = lastViewerLaunch[peerURL], previous == settings,
            focusExistingViewerWindow(peerName: peerName, host: peerURL.host, browser: browser) {
             trustConnectedViewer(peerURL, browser)
             return (true, true)
         }
-        var components = URLComponents(url: peerURL, resolvingAgainstBaseURL: false)
-        components?.fragment = forwardCommands ? "command-forwarding=on" : "command-forwarding=off"
-        guard let url = components?.url else { return (false, false) }
-        let opened = await launchViewer(url, browser: browser, bundle: bundle, bundleID: bundleID, standalone: standalone)
+        let opened = await launchViewer(peerURL, browser: browser, bundle: bundle, bundleID: bundleID, standalone: standalone)
         if opened {
             lastViewerLaunch[peerURL] = settings
             trustConnectedViewer(peerURL, browser)
