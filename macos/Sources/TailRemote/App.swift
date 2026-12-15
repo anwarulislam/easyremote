@@ -303,6 +303,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
         menu.addItem(.separator())
         menu.addItem(withTitle: AppLanguage.t("menu.open"), action: #selector(openMainWindow), keyEquivalent: ",").target = self
+        menu.addItem(withTitle: "Viewer", action: nil, keyEquivalent: "").submenu = viewerSettingsMenu()
         if host.networkError != nil {
             menu.addItem(withTitle: AppLanguage.t("menu.connectTailscale"), action: #selector(connectAgain), keyEquivalent: "").target = self
         }
@@ -377,7 +378,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         "com.google.Chrome.beta",
         "com.google.Chrome.canary",
         "com.microsoft.edgemac",
-        "com.brave.Browser"
+        "com.brave.Browser",
+        "org.chromium.Chromium",
+        "com.vivaldi.Vivaldi"
     ]
 
     nonisolated static func resolveViewerAppModeTarget(
@@ -461,16 +464,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         return false
     }
 
-    private func focusExistingViewerWindow(peerName: String, host: String?) -> Bool {
+    private func focusExistingViewerWindow(peerName: String, host: String?, browser: URL) -> Bool {
         guard AXIsProcessTrusted() else { return false }
         let prefixes = [peerName, host]
             .compactMap { $0?.trimmingCharacters(in: .whitespacesAndNewlines) }
             .filter { !$0.isEmpty }
             .map { $0.lowercased() + " \u{00B7}" }
         guard !prefixes.isEmpty else { return false }
-        let bundleIDs = Self.chromiumAppModeBundleIDs + ["com.apple.Safari"]
         for app in NSWorkspace.shared.runningApplications {
-            guard let bid = app.bundleIdentifier, bundleIDs.contains(bid) else { continue }
+            guard app.bundleURL?.standardizedFileURL == browser.standardizedFileURL else { continue }
             let axApp = AXUIElementCreateApplication(app.processIdentifier)
             if let windows = Self.axElements(axApp, kAXWindowsAttribute) {
                 for window in windows {
@@ -499,14 +501,39 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
     private weak var hubModel: HubViewModel?
 
-    private func openViewerURL(_ url: URL, peerName: String) async -> (opened: Bool, focusedExisting: Bool) {
-        if focusExistingViewerWindow(peerName: peerName, host: url.host) {
+    private var lastViewerLaunch: [URL: (browser: URL, standalone: Bool, forwarding: Bool)] = [:]
+
+    private func openViewerURL(_ peerURL: URL, peerName: String) async -> (opened: Bool, focusedExisting: Bool) {
+        guard let browser = viewerBrowser(for: peerURL), let bundle = Bundle(url: browser),
+              let bundleID = bundle.bundleIdentifier else {
+            showBrowserError()
+            return (false, false)
+        }
+        let standalone = useAppMode && Self.chromiumAppModeBundleIDs.contains(bundleID)
+        let settings = (browser, standalone, forwardCommands)
+        if let previous = lastViewerLaunch[peerURL], previous == settings,
+           focusExistingViewerWindow(peerName: peerName, host: peerURL.host, browser: browser) {
             return (true, true)
         }
-        if let target = Self.resolveViewerAppModeTarget(for: url),
-           let bundle = Bundle(url: target.appURL) {
+        var components = URLComponents(url: peerURL, resolvingAgainstBaseURL: false)
+        components?.fragment = forwardCommands ? "command-forwarding=on" : "command-forwarding=off"
+        guard let url = components?.url else { return (false, false) }
+        let opened = await launchViewer(url, browser: browser, bundle: bundle, bundleID: bundleID, standalone: standalone)
+        if opened { lastViewerLaunch[peerURL] = settings } else { showBrowserError() }
+        return (opened, false)
+    }
+
+    private func showBrowserError() {
+        let alert = NSAlert()
+        alert.messageText = "Couldn’t open the viewer"
+        alert.informativeText = "Choose a browser in the TailRemote menu bar under Viewer → Choose Browser…"
+        alert.runModal()
+    }
+
+    private func launchViewer(_ url: URL, browser: URL, bundle: Bundle, bundleID: String, standalone: Bool) async -> Bool {
+        if standalone {
             // Launch Chromium's executable directly when running; otherwise open via LaunchServices.
-            let isRunning = !NSRunningApplication.runningApplications(withBundleIdentifier: target.bundleID).isEmpty
+            let isRunning = !NSRunningApplication.runningApplications(withBundleIdentifier: bundleID).isEmpty
             if isRunning, let executable = bundle.executableURL {
                 let proc = Process()
                 proc.executableURL = executable
@@ -514,18 +541,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 proc.standardOutput = FileHandle.nullDevice
                 proc.standardError = FileHandle.nullDevice
                 if (try? proc.run()) != nil {
-                    return (true, false)
+                    return true
                 }
             } else {
                 let config = NSWorkspace.OpenConfiguration()
                 config.arguments = ["--app=\(url.absoluteString)"]
                 config.activates = true
-                if (try? await NSWorkspace.shared.openApplication(at: target.appURL, configuration: config)) != nil {
-                    return (true, false)
+                if (try? await NSWorkspace.shared.openApplication(at: browser, configuration: config)) != nil {
+                    return true
                 }
             }
         }
-        return (NSWorkspace.shared.open(url), false)
+        return (try? await NSWorkspace.shared.open([url], withApplicationAt: browser, configuration: .init())) != nil
     }
 
     private func openPeer(id: String, fallbackTitle: String) async {

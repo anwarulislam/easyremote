@@ -92,6 +92,10 @@ function startViewer() {
   const toolbar = $('toolbar');
   const panel = $('panel');
   let host, display, prefs, input, panels, transfer;
+  // Connect passes a per-launch preference in the fragment, never to the host.
+  const forwardingMode = new URLSearchParams(location.hash.slice(1)).get('command-forwarding');
+  let launchForwarding = forwardingMode === 'on' ? true : forwardingMode === 'off' ? false : null;
+  let savedForwarding;
   let hideTimer;
   let viewerHz = 60;
   let selectionGeneration = 0;
@@ -152,7 +156,12 @@ function startViewer() {
   function save() {
     if (!display || !prefs) return;
     try {
-      localStorage.setItem(prefKey(), JSON.stringify(prefs));
+      let stored = prefs;
+      if (launchForwarding !== null) {
+        launchForwarding = prefs.commandForwarding;
+        stored = { ...prefs, commandForwarding: savedForwarding };
+      }
+      localStorage.setItem(prefKey(), JSON.stringify(stored));
     } catch {}
   }
   const setLabel = (id, text) => {
@@ -382,6 +391,8 @@ function startViewer() {
       if (parsed && typeof parsed === 'object') saved = parsed;
     } catch {}
     prefs = Object.fromEntries(Object.entries(DEFAULTS).map(([key, value]) => [key, saved[key] ?? value]));
+    savedForwarding = saved.commandForwarding === true;
+    prefs.commandForwarding = launchForwarding ?? savedForwarding;
     syncCommandForwarding();
     if (saved.dataSaver === undefined) {
       const oldBitrate = String(saved.maxBitrate ?? '');

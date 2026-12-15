@@ -13,6 +13,7 @@ from __future__ import annotations
 import functools
 import http.server
 import json
+import os
 import shutil
 import subprocess
 import sys
@@ -97,7 +98,9 @@ def main() -> int:
             cdp.call("Runtime.enable", session_id=session_id)
             cdp.call("Network.enable", session_id=session_id)
 
-            cdp.call("Page.navigate", {"url": f"http://127.0.0.1:{port}/"}, session_id=session_id)
+            forwarding_mode = os.getenv("TAILREMOTE_TEST_FORWARDING", "")
+            fragment = f"#command-forwarding={forwarding_mode}" if forwarding_mode else ""
+            cdp.call("Page.navigate", {"url": f"http://127.0.0.1:{port}/{fragment}"}, session_id=session_id)
 
             # Wait for app.js to boot, fetch /api/status, and render the no-display state
             deadline = time.monotonic() + 10.0
@@ -408,6 +411,10 @@ def main() -> int:
                 }
             ]
             mode_requests.clear()
+            if forwarding_mode:
+                # Native launches must override, but never overwrite, the browser preference.
+                saved_pref = json.dumps({"commandForwarding": forwarding_mode == "off"})
+                cdp.evaluate(f"localStorage.setItem('tailremote.display.mac-1', '{saved_pref}')", session_id)
             load_display_and_open_panel("mac-1")
             mac_before = read_match_state()
             if mac_before != {"label": "Match my screen (1280 × 800)", "disabled": False, "dotHidden": False}:
@@ -428,20 +435,26 @@ def main() -> int:
                 """(() => {
                   document.getElementById('qualityButton').click();
                   const stage = document.getElementById('stage');
-                  const label = stage.getAttribute('aria-label');
                   const [off, on] = document.querySelectorAll('#panel details [aria-label="Command forwarding"] button');
-                  const initial = off.getAttribute('aria-pressed') === 'true';
+                  const initial = on.getAttribute('aria-pressed') === 'true';
+                  off.click();
+                  const base = stage.getAttribute('aria-label');
                   on.click();
-                  const advertised = stage.getAttribute('aria-label') === label + ' (Command forwarding)';
+                  const advertised = stage.getAttribute('aria-label') === base + ' (Command forwarding)';
                   const saved = JSON.parse(localStorage.getItem('tailremote.display.mac-1')).commandForwarding;
                   off.click();
-                  const restored = stage.getAttribute('aria-label') === label;
+                  const restored = stage.getAttribute('aria-label') === base;
                   on.click();
                   return { initial, advertised, saved, restored };
                 })()""",
                 session_id,
             )
-            if not forwarding or not all(forwarding.values()):
+            if forwarding != {
+                "initial": forwarding_mode == "on",
+                "advertised": True,
+                "saved": forwarding_mode != "on",
+                "restored": True,
+            }:
                 raise RuntimeError(f"Command forwarding toggle failed: {forwarding!r}")
 
             # 2) Notched MacBook fullscreen against Windows host

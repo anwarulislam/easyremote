@@ -65,6 +65,22 @@ Output artifacts are written to `macos/dist/`.
 
 ---
 
+## Choosing a viewer on macOS
+
+On the controlling Mac, open the TailRemote menu bar icon → **Viewer**.
+**Automatic** preserves the Chrome preference. **System Default** follows macOS.
+**Choose Browser…** saves the path to an application anywhere on disk.
+Select the app again if it moves. Supported Chromium browsers offer **Browser Tab**
+and **Standalone Window**. Yab receives a normal link and controls window
+placement through its own Small Window settings.
+
+**Command Forwarding** defaults to off. Connect sends the setting to the bundled
+viewer via a URL fragment (`#command-forwarding=on` or `#command-forwarding=off`).
+Use this build on both Macs. The setting applies to a newly opened viewer and
+does not alter the preferences saved for direct browser visits. Close old viewer
+windows before switching modes. To test this behavior, run
+`TAILREMOTE_TEST_FORWARDING=on python3 tests/web_smoke.py` and repeat with `off`.
+
 ## Forwarding Command shortcuts in the browser viewer
 
 For a macOS host, open **Stream → Advanced & diagnostics → Command forwarding**
