@@ -18,7 +18,7 @@ const buttonBits = [1, 4, 2, 8, 16];
 const isMetaCode = (code) => code === 'MetaLeft' || code === 'MetaRight';
 const clamp = (n) => Math.max(0, Math.min(1, n));
 
-export function installInput({ stage, zoom, touchViewer, touchCursor, softKeyboard, send, cancelPending, mode, getHost, onBeforePaste, onRemoteClipboardAction }) {
+export function installInput({ stage, zoom, touchViewer, touchCursor, magnifier, softKeyboard, send, cancelPending, mode, getHost, onBeforePaste, onRemoteClipboardAction }) {
   const rawTransmit = send;
   let wireButtons = 0;
   function transmit(event) {
@@ -596,6 +596,7 @@ export function installInput({ stage, zoom, touchViewer, touchCursor, softKeyboa
     zoom,
     touchViewer,
     touchCursor,
+    magnifier,
     softKeyboard,
     mode,
     state,

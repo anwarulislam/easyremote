@@ -166,7 +166,7 @@ export function initOverlay({
   load,
 }) {
   const stage = $('stage');
-  const touchCursor = $('touchCursor');
+  const cursorShape = $('cursorShape');
   let updatePollTimer;
   let updatePollGeneration = 0;
   let hudTimer;
@@ -537,16 +537,14 @@ export function initOverlay({
   };
 
   setTouchCursorShape = (shape) => {
-    if (!touchCursor) return;
+    if (!cursorShape) return;
     const key = TOUCH_CURSORS[shape] ? shape : 'default';
     if (key === activeTouchCursorShape) return;
     activeTouchCursorShape = key;
     const spec = TOUCH_CURSORS[key];
-    const svg = touchCursor.querySelector('svg');
-    if (!svg) return;
-    touchCursor.style.setProperty('--cx', spec.cx + 'px');
-    touchCursor.style.setProperty('--cy', spec.cy + 'px');
-    svg.innerHTML = spec.svg;
+    stage.style.setProperty('--cx', spec.cx + 'px');
+    stage.style.setProperty('--cy', spec.cy + 'px');
+    cursorShape.innerHTML = spec.svg;
   };
 
   resetRemoteCursor = () => {

@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { installTouchInput, trackpadGain } from '../web/input-touch.js';
+import { createMagnifier } from '../web/magnifier.js';
 import { createZoom, createDesktopView } from '../web/zoom.js';
 
 function createFakeClock() {
@@ -74,6 +75,7 @@ function createTouchHarness({
   dpr = 2,
   initialMode = 'trackpad',
   touchViewer = true,
+  lens = null,
   initialPos = { x: 0.5, y: 0.5 },
 } = {}) {
   const stageListeners = new Map();
@@ -123,6 +125,7 @@ function createTouchHarness({
   const video = {
     videoWidth,
     videoHeight,
+    readyState: 4,
     style: {},
     classList: makeClassList(),
     addEventListener: (type, fn) => add(videoListeners, type, fn),
@@ -172,6 +175,7 @@ function createTouchHarness({
     zoom,
     touchViewer,
     touchCursor,
+    magnifier: lens && createMagnifier(lens, video, zoom),
     softKeyboard,
     mode: () => curMode,
     state,
@@ -215,9 +219,123 @@ function createTouchHarness({
     sent,
     dispatchTouch,
     setStageRect,
+    mouseMove() { emit(windowListeners, 'pointermove', { pointerType: 'mouse' }); },
     setMode(next) { curMode = next; },
   };
 }
+
+function phoneHarness(t, opts = {}) {
+  const clock = createFakeClock();
+  const draws = [];
+  const ctx = {
+    setTransform() {},
+    clearRect() {},
+    drawImage(video, ...args) { draws.push(args); },
+  };
+  const canvas = { getContext: () => ctx };
+  const cursor = { style: {} };
+  const lens = {
+    hidden: true,
+    style: { setProperty(name, value) { this[name] = value; } },
+    querySelector: (name) => name === 'canvas' ? canvas : cursor,
+  };
+  globalThis.requestAnimationFrame = (fn) => setTimeout(fn, 16);
+  globalThis.cancelAnimationFrame = clearTimeout;
+  t.after(() => {
+    clock.restore();
+    delete globalThis.requestAnimationFrame;
+    delete globalThis.cancelAnimationFrame;
+  });
+  return { ...createTouchHarness({ lens, ...opts }), lens, cursor, draws, advance: clock.advance };
+}
+
+test('phone magnifier samples the remote hotspot, coalesces motion and stops after release', (t) => {
+  const h = phoneHarness(t);
+  h.dispatchTouch('touchstart', [[40, 600]]);
+  h.advance(16);
+  assert.equal(h.lens.hidden, true);
+  h.dispatchTouch('touchmove', [[60, 600]]);
+  h.dispatchTouch('touchmove', [[80, 600]]);
+  h.advance(16);
+  assert.equal(h.lens.hidden, false);
+  assert.equal(h.draws.length, 1);
+  const [x, y, w, height] = h.draws[0];
+  assert.ok(Math.abs(x + w / 2 - h.state.pos.x * 1600) < 1e-6);
+  assert.ok(Math.abs(y + height / 2 - h.state.pos.y * 900) < 1e-6);
+  assert.ok(w < 192 * 1600 / h.zoom.frame.width);
+  assert.ok(parseFloat(h.lens.style.top) + parseFloat(h.lens.style.height) < 400);
+  h.advance(1200);
+  assert.equal(h.lens.hidden, false);
+  h.dispatchTouch('touchend', []);
+  h.advance(1000);
+  assert.equal(h.lens.hidden, true);
+  const total = h.draws.length;
+  h.advance(100);
+  assert.equal(h.draws.length, total);
+});
+
+test('landscape magnifier flips below the cursor and keeps edge targets visible', (t) => {
+  const h = phoneHarness(t, { stageRect: { left: 0, top: 0, width: 800, height: 360 } });
+  h.touch.moveTrackpad(600, -300);
+  h.advance(16);
+  assert.deepEqual(h.state.pos, { x: 1, y: 0 });
+  const [x, y, w, , dx, dy, dw] = h.draws[0];
+  assert.ok(Math.abs(x + w - 1600) < 1e-6);
+  assert.equal(y, 0);
+  assert.equal(parseFloat(h.cursor.style.left), dx + dw);
+  assert.equal(parseFloat(h.cursor.style.top), dy);
+  assert.ok(parseFloat(h.lens.style.top) > 0);
+  assert.ok(parseFloat(h.cursor.style.left) < 192);
+  assert.ok(parseFloat(h.cursor.style.top) > 0);
+  h.touch.moveTrackpad(0, 300);
+  h.advance(16);
+  assert.ok(parseFloat(h.lens.style.top) + 108 < 360);
+  assert.ok(parseFloat(h.cursor.style.top) < 108);
+});
+
+test('pinch, cancellation, mouse input and direct mode dismiss the phone magnifier', (t) => {
+  const h = phoneHarness(t);
+  function move() {
+    h.dispatchTouch('touchstart', [[100, 400]]);
+    h.dispatchTouch('touchmove', [[120, 400]]);
+    h.advance(16);
+    assert.equal(h.lens.hidden, false);
+  }
+  move();
+  h.dispatchTouch('touchstart', [[120, 400], [180, 400]]);
+  assert.equal(h.lens.hidden, true);
+  h.dispatchTouch('touchend', []);
+  move();
+  h.dispatchTouch('touchcancel', []);
+  assert.equal(h.lens.hidden, true);
+  move();
+  h.mouseMove();
+  assert.equal(h.lens.hidden, true);
+  h.dispatchTouch('touchend', []);
+  move();
+  h.setMode('direct');
+  h.touch.renderCursor();
+  assert.equal(h.lens.hidden, true);
+});
+
+test('phone magnifier stays off at high zoom or when the keyboard leaves too little room', (t) => {
+  const h = phoneHarness(t);
+  h.zoom.zoomAt(3, { x: 200, y: 400 });
+  h.touch.moveTrackpad(10, 10);
+  h.advance(16);
+  assert.equal(h.lens.hidden, true);
+  h.zoom.zoomAt(1, { x: 200, y: 400 });
+  h.zoom.setKeyboardInset(600, 400);
+  h.touch.moveTrackpad(10, 10);
+  h.advance(16);
+  assert.equal(h.lens.hidden, true);
+  h.zoom.setKeyboardInset(0);
+  h.touch.moveTrackpad(10, 10);
+  h.advance(16);
+  assert.equal(h.lens.hidden, false);
+  h.touch.cancelGesture();
+  assert.equal(h.lens.hidden, true);
+});
 
 test('two-finger deadzone ignores motion below 12px', () => {
   const h = createTouchHarness();

@@ -18,6 +18,7 @@
     <link rel="modulepreload" href="/i18n.js" />
     <link rel="modulepreload" href="/input.js" />
     <link rel="modulepreload" href="/input-sender.js" />
+    <link rel="modulepreload" href="/magnifier.js" />
     <link rel="modulepreload" href="/mobile-ui.js" />
     <link rel="modulepreload" href="/panels.js" />
     <link rel="modulepreload" href="/transfer.js" />
@@ -42,15 +43,21 @@
       <div id="stage" tabindex="0" aria-label="Remote desktop" data-i18n-aria="stage.aria">
         <div id="desktopExtent" aria-hidden="true" hidden></div>
         <video id="screen" autoplay muted playsinline></video>
+        <div id="cursorMagnifier" aria-hidden="true" hidden>
+          <canvas></canvas>
+          <svg viewBox="0 0 24 24" width="24" height="24"><use href="#cursorShape" /></svg>
+        </div>
         <div id="touchCursor" aria-hidden="true" hidden>
           <svg viewBox="0 0 24 24" width="24" height="24">
-            <path
-              d="M4 2.5L4 19.2L8.4 14.9L11.6 21.4L14.2 20.1L11 13.7L17.2 13.7Z"
-              fill="#111114"
-              stroke="#ffffff"
-              stroke-width="1.65"
-              stroke-linejoin="round"
-            />
+            <g id="cursorShape">
+              <path
+                d="M4 2.5L4 19.2L8.4 14.9L11.6 21.4L14.2 20.1L11 13.7L17.2 13.7Z"
+                fill="#111114"
+                stroke="#ffffff"
+                stroke-width="1.65"
+                stroke-linejoin="round"
+              />
+            </g>
           </svg>
         </div>
       </div>

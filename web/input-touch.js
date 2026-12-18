@@ -11,6 +11,7 @@ export function installTouchInput({
   zoom,
   touchViewer,
   touchCursor,
+  magnifier,
   softKeyboard,
   mode,
   state,
@@ -77,12 +78,13 @@ export function installTouchInput({
     window.addEventListener('pointermove', onHardwarePointer, { passive: true });
     window.addEventListener('pointerdown', onHardwarePointer, { passive: true });
   }
-  function renderCursor() {
+  function renderCursor(moved = false) {
     if (!touchCursor) return;
     const { frame, viewport } = zoom;
     const visible = Boolean(touchViewer && !hardwarePointer && mode() !== 'direct' && frame && viewport);
     touchCursor.hidden = !visible;
     if (!visible) {
+      magnifier?.hide();
       mouseDock?.classList.remove('cursor-under');
       if (touchViewer) statsHud?.classList.remove('cursor-near');
       return;
@@ -90,7 +92,9 @@ export function installTouchInput({
     const x = frame.left - viewport.left + state.pos.x * frame.width;
     const y = frame.top - viewport.top + state.pos.y * frame.height;
     const z = zoom.scale || 1;
-    const cursorScale = 0.42 + 0.58 * Math.min(1, Math.max(0, (z - 1) / 2));
+    const minScale = magnifier ? 0.8 : 0.42;
+    const cursorScale = minScale + (1 - minScale) * clamp((z - 1) / 2);
+    magnifier?.update(x, y, state.pos, moved, Boolean(gesture || state.buttons));
     touchCursor.style.transform =
       'translate3d(' + x.toFixed(1) + 'px,' + y.toFixed(1) + 'px,0) scale(' + cursorScale.toFixed(3) + ')';
     if (mouseDock && !mouseDock.hidden && !mouseDock.classList.contains('dock-hidden')) {
@@ -178,7 +182,7 @@ export function installTouchInput({
       else if (sy > viewport.bottom - margin) panY = viewport.bottom - margin - sy;
       if (panX || panY) zoom.panBy(panX, panY);
     }
-    renderCursor();
+    renderCursor(Boolean(dx || dy));
   }
 
   function center(touches) {
@@ -216,6 +220,7 @@ export function installTouchInput({
       const touches = event.targetTouches;
       const count = touches.length;
       if (!count) return;
+      if (count > 1) magnifier?.hide();
       const p = center(touches);
       const direct = mode() === 'direct' && !state.buttons;
       if (document.activeElement !== softKeyboard) stage.focus({ preventScroll: true });
@@ -322,6 +327,7 @@ export function installTouchInput({
         pointer('up', button, modifiers());
       }
       gesture = null;
+      renderCursor();
     },
     { passive: false },
   );
@@ -329,6 +335,7 @@ export function installTouchInput({
   stage.addEventListener('touchcancel', () => {
     endDrag();
     gesture = null;
+    magnifier?.hide();
   });
 
   // Zero-width space sentinel for soft-keyboard backspace detection.
@@ -442,6 +449,7 @@ export function installTouchInput({
     cancelGesture() {
       clearTimeout(holdTimer);
       gesture = null;
+      magnifier?.hide();
     },
     cancelSoftKeyboard,
     isTouchGestureActive: () => Boolean(gesture),
