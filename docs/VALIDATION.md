@@ -20,10 +20,14 @@ Commands are in [the development guide](DEVELOPMENT.md). The starting point was 
 | --- | --- |
 | Inherited baseline | 135 Node tests, minifier and Chrome smoke passed. Minimal Mbed TLS built. The original Python release test needed deferred type annotations on Python 3.9. The local Swift test runner could not import XCTest without full Xcode. |
 | Mac | Debug and optimized app bundles built with WebRTC linked. Ad hoc code-sign verification succeeded. GUI smoke, the 240-step deterministic fuzzer and shortcut checks passed. |
-| Site and signaling | Three additional Node tests. Seven Worker tests for state transitions, expired and replayed decisions, identity, cancellation, origin, escalation, competing requests, rejection, revocation and SDP rejection. Type-check, build and cf deployment dry run passed. |
+| Site and signaling | Three additional Node tests. Eight Worker tests for state transitions, expired and replayed decisions, identity, cancellation, origin, escalation, mute, competing requests, rejection, revocation and SDP rejection. Type-check, build and cf deployment dry run passed. |
 | Two direct connections | Swift generated a moving 640×360 test pattern. Chrome decoded it and received an echo. One competing tab was denied. Re-entry via Recents required a second reference and approval. Selected pairs were host / host on each end. The local outage run took 6.77 s and 6.62 s from approval to video and echo. Both offers were 4,397 bytes and answers 2,660 bytes, including the JSON envelopes. |
 | Direct-only checks | Quality changed 640×360 → 320×180 → 640×360. Video advanced for over seven seconds with signaling disconnected. Removing all candidates in a test browser produced a failure and no recent entry. A Chrome UDP preference alone did not block connectivity and was discarded as evidence. |
 | Issues found | Resolved a viewer teardown on rtc.complete, an incorrect console key, a reconnect race while authenticating and a stale i18n hash. A simulated reconnect test now waits for restored availability before requesting again. |
+
+## Cloudflare preview · 2026-12-18
+
+The deployed site served the viewer and its matching source link over HTTPS. Private API routes returned 404. A temporary P-256 host tested signed registration, idle socket expiry, cancellation, reference matching, rejection and revocation on the public WSS endpoints. The mobile layout test used desktop Chrome with touch emulation. Public DNS returned the new records before the development Mac's system resolver, so these first checks used explicit DNS resolution with the normal domain and TLS validation. The initial response included an analytics script blocked by the site's content security policy. The site now requests unmodified responses.
 
 ## Before release
 

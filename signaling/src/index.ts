@@ -69,6 +69,11 @@ export default {
 export class Directory extends DurableObject<Env> {
 	constructor(ctx: DurableObjectState, env: Env) {
 		super(ctx, env);
+		// A hibernated shard keeps its scheduled alarm but loses the in-memory timestamp.
+		// Preserve the earliest deadline when another device in this shard wakes it.
+		void ctx.blockConcurrencyWhile(async () => {
+			this.alarmAt = (await ctx.storage.getAlarm()) ?? 0;
+		});
 		ctx.storage.sql.exec(
 			"CREATE TABLE IF NOT EXISTS devices (id TEXT PRIMARY KEY,key TEXT UNIQUE NOT NULL,version INTEGER DEFAULT 1,created INTEGER NOT NULL,revoked INTEGER DEFAULT 0)",
 		);
@@ -109,6 +114,7 @@ export class Directory extends DurableObject<Env> {
 			const host = this.find(id, "online");
 			if (
 				!host ||
+				this.ctx.getWebSockets(id).length >= 6 ||
 				state(host).active ||
 				state(host).muted ||
 				(state(host).cooldown ?? 0) > Date.now()

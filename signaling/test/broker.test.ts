@@ -33,7 +33,7 @@ async function open(path: string) {
 		close: () => ws.close(),
 	};
 }
-async function enroll() {
+async function enroll(muted = false) {
 	const host = await open("enroll");
 	const m = await host.next();
 	const pair = await crypto.subtle.generateKey({ name: "ECDSA", namedCurve: "P-256" }, true, [
@@ -55,7 +55,7 @@ async function enroll() {
 	const signature = await sign("enroll", m.nonce);
 	host.send("host.prove", { key, signature });
 	expect((await host.next()).type).toBe("host.ready");
-	host.send("host.mute", { muted: false });
+	host.send("host.mute", { muted });
 	return { host, id: m.id, key, sign, signature };
 }
 it("refuses a foreign Origin and arbitrary data routes", async () => {
@@ -100,7 +100,20 @@ it("rejects replay, cancellation, stale grant, duplicate viewer and injection be
 	expect((await host.next()).type).toBe("unavailable");
 	expect((await (await open(path)).next()).type).toBe("unavailable");
 });
-it("rejects escalation and masks busy or muted devices", async () => {
+it("hides muted devices, then permits fresh requests when unmuted", async () => {
+	const { host, id } = await enroll(true);
+	const path = "view?id=" + id;
+	expect((await (await open(path)).next()).type).toBe("unavailable");
+	host.send("host.mute", { muted: false });
+	const viewer = await open(path);
+	viewer.send("access.request", access);
+	const pending = await viewer.next();
+	expect(pending.type).toBe("access.pending");
+	expect((await host.next()).requestId).toBe(pending.requestId);
+	viewer.close();
+	host.close();
+});
+it("rejects escalation from view only to control", async () => {
 	const { host, id } = await enroll();
 	const a = await open("view?id=" + id);
 	a.send("access.request", access);
