@@ -395,21 +395,17 @@ export function installInput({ stage, zoom, touchViewer, touchCursor, magnifier,
     { passive: false },
   );
 
-  // A local helper can send a Shift+F13…F20 prefix followed by a plain key
-  // to avoid triggering the viewer browser's own Command shortcuts.
-  // Advertise decoder capability, not capture state. Only the native app decides
-  // whether to send a shortcut, so an open tab needs no reload or polling.
-  const forwardingLabels = { auto: ' (Command forwarding: automatic)', on: ' (Command forwarding)', off: '' };
-  let commandForwarding = 'off';
-  let commandPrefix = null;
-  function setCommandForwarding(mode) {
-    commandPrefix = null;
-    if (mode !== commandForwarding && commandForwarding !== 'off' && wireHeld.size) releaseAll();
+  // Advertise the focused desktop to the Mac app. Only the app controls capture.
+  const shortcutLabel = ' (Shortcut forwarding)';
+  let shortcutSupport = false;
+  let shortcutPrefix = null;
+  function setShortcutSupport(enabled) {
+    shortcutPrefix = null;
+    if (!enabled && shortcutSupport && wireHeld.size) releaseAll();
+    shortcutSupport = enabled;
     const label = stage.getAttribute('aria-label') || '';
-    const suffix = forwardingLabels[commandForwarding];
-    const base = suffix && label.endsWith(suffix) ? label.slice(0, -suffix.length) : label;
-    commandForwarding = mode;
-    const next = base + forwardingLabels[mode];
+    const base = label.endsWith(shortcutLabel) ? label.slice(0, -shortcutLabel.length) : label;
+    const next = enabled ? base + shortcutLabel : base;
     if (next !== label) stage.setAttribute('aria-label', next);
   }
 
@@ -441,17 +437,20 @@ export function installInput({ stage, zoom, touchViewer, touchCursor, magnifier,
   function hardwareKey(event) {
     const down = event.type === 'keydown';
     let mods = eventModifiers(event);
-    if (commandForwarding !== 'off' && event.isTrusted && event.target === stage) {
-      const markerMods = commandForwarding === 'auto' ? 3 : 1;
-      if ((mods & 15) === markerMods && /^F(1[3-9]|20)$/.test(event.code)) {
+    if (shortcutSupport && event.isTrusted && event.target === stage) {
+      // Ctrl+Shift+F13…F20 encodes Command plus three modifier bits.
+      // Adding Option to the marker drops Command for Control/Option shortcuts.
+      const marker = mods & 15;
+      if ((marker === 3 || marker === 7) && /^F(1[3-9]|20)$/.test(event.code)) {
         event.preventDefault();
         if (down) {
-          commandPrefix = { mods: 8 | (Number(event.code.slice(1)) - 13), time: event.timeStamp };
+          const bits = Number(event.code.slice(1)) - 13;
+          shortcutPrefix = { mods: bits | (marker === 3 ? 8 : 0), time: event.timeStamp };
         }
         return;
       }
-      const prefix = commandPrefix;
-      commandPrefix = null;
+      const prefix = shortcutPrefix;
+      shortcutPrefix = null;
       if (prefix && event.timeStamp >= prefix.time && event.timeStamp - prefix.time <= 250) {
         mods = prefix.mods | (mods & 16);
         event.preventDefault();
@@ -635,7 +634,7 @@ export function installInput({ stage, zoom, touchViewer, touchCursor, magnifier,
     metaChordKeys.clear();
     latched.clear();
     pendingModReleases.clear();
-    commandPrefix = null;
+    shortcutPrefix = null;
     if (hadLatched) onModifiersChange?.();
     if (emitWire) {
       const buttonsToRelease = wireButtons | state.buttons;
@@ -662,7 +661,7 @@ export function installInput({ stage, zoom, touchViewer, touchCursor, magnifier,
   });
   return {
     releaseAll,
-    setCommandForwarding,
+    setShortcutSupport,
     sendSas,
     openSoftKeyboard,
     closeSoftKeyboard,

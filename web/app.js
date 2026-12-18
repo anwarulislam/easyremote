@@ -76,7 +76,6 @@ const DEFAULTS = {
   touch: 'trackpad',
   view: 'fit',
   hud: false,
-  commandForwardingMode: 'auto',
 };
 
 startViewer();
@@ -95,8 +94,6 @@ function startViewer() {
   const toolbar = $('toolbar');
   const panel = $('panel');
   let host, display, prefs, input, panels, transfer, displaySwitcher;
-  // Older native clients use the Shift-only decoder when launching with this flag.
-  const legacyLaunch = new URLSearchParams(location.hash.slice(1)).get('command-forwarding') === 'on';
   let hideTimer;
   let viewerHz = 60;
   let selectionGeneration = 0;
@@ -112,8 +109,8 @@ function startViewer() {
     displaySwitcher?.refresh();
   };
   const getPrefs = () => prefs;
-  function syncCommandForwarding() {
-    input.setCommandForwarding(!touchViewer && host?.platform === 'macos' ? prefs?.commandForwardingMode ?? 'off' : 'off');
+  function syncShortcutSupport() {
+    input.setShortcutSupport(!touchViewer && host?.platform === 'macos' && !!prefs);
   }
   const getCurrent = () => current;
   const beginSelection = () => ++selectionGeneration;
@@ -333,7 +330,7 @@ function startViewer() {
     syncCursorBaked();
     displaySwitcher?.refresh();
     prefs = null;
-    syncCommandForwarding();
+    syncShortcutSupport();
     setSuppressAutoReconnect(true);
     try {
       const status = await api('/api/status');
@@ -409,11 +406,7 @@ function startViewer() {
       if (parsed && typeof parsed === 'object') saved = parsed;
     } catch {}
     prefs = Object.fromEntries(Object.entries(DEFAULTS).map(([key, value]) => [key, saved[key] ?? value]));
-    // Old builds saved false even for untouched displays. Only the new explicit Off opts out.
-    if (!['auto', 'on', 'off'].includes(saved.commandForwardingMode)) {
-      prefs.commandForwardingMode = legacyLaunch || saved.commandForwarding === true ? 'on' : 'auto';
-    }
-    syncCommandForwarding();
+    syncShortcutSupport();
     if (saved.dataSaver === undefined) {
       const oldBitrate = String(saved.maxBitrate ?? '');
       prefs.dataSaver = oldBitrate === '1' || oldBitrate === '6' || (typeof saved.fps === 'number' && saved.fps <= 30);
@@ -503,7 +496,7 @@ function startViewer() {
             syncCursorBaked();
             displaySwitcher?.refresh();
             prefs = null;
-            syncCommandForwarding();
+            syncShortcutSupport();
             setSuppressAutoReconnect(true);
             showConnection(t('conn.noDisplay'), true);
             $('addVirtualButton').hidden = status.virtualDisplays === false;
@@ -700,7 +693,7 @@ function startViewer() {
     if (event.persisted) load();
   });
   onLanguageChange(() => {
-    syncCommandForwarding();
+    syncShortcutSupport();
     if (display) {
       setLabel('displayButton', display.name);
       $('displayButton').title = t('toolbar.displayTitle');

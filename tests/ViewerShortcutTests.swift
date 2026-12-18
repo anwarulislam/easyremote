@@ -16,64 +16,52 @@ enum ViewerShortcutTests {
             precondition(viewer(url) != allowed, url)
         }
         let relay = ViewerShortcuts()
-        relay.allow(allowed, in: URL(fileURLWithPath: "/Applications/Example.app"))
-        precondition(relay.trusted.count == 1)
-        // Connect can register a viewer before the capture preference changes.
-        relay.configure(enabled: true, paused: true)
-        relay.configure(enabled: false, paused: false)
-        precondition(relay.trusted[allowed] != nil)
-        precondition(ViewerShortcuts.Decoder(label: "Remote desktop") == nil)
-        precondition(ViewerShortcuts.Decoder(label: "Remote desktop (Command forwarding)") == .legacy)
-        precondition(ViewerShortcuts.Decoder(label: "Bureau à distance (Command forwarding: automatic)") == .automatic)
-        relay.forget(allowed)
-        precondition(relay.trusted.isEmpty)
+        let browser = URL(fileURLWithPath: "/Applications/Example.app")
+        let desktop = URL(string: "https://mac.example/display/1")!
+        precondition(!relay.matchesViewer(desktop, in: browser))
+        relay.registerViewer(URL(string: "https://mac.example")!, in: browser)
+        precondition(relay.matchesViewer(desktop, in: browser))
+        precondition(!relay.matchesViewer(desktop, in: URL(fileURLWithPath: "/Applications/Other.app")))
+        precondition(!relay.matchesViewer(URL(string: "https://mac.example.fake")!, in: browser))
+        precondition(!relay.matchesViewer(URL(string: "https://mac.example/admin")!, in: browser))
+        relay.clearViewers()
+        precondition(!relay.matchesViewer(desktop, in: browser))
 
-        var policy = ShortcutPolicy()
-        precondition(policy.forwards(kVK_Space, .maskCommand, repeating: false))
-        precondition(!policy.forwards(kVK_Space, .maskCommand, repeating: true))
-        precondition(!policy.forwards(kVK_ANSI_A, .maskControl, repeating: false))
-        precondition(policy.forwards(kVK_ANSI_T, .maskCommand, repeating: true))
-        precondition(!policy.forwards(kVK_ANSI_Period, [.maskControl, .maskShift, .maskCommand], repeating: false))
-        policy.localSwitching = true
-        policy.localQuit = true
-        policy.repeatKeys = false
-        for key in [kVK_Tab, kVK_ANSI_Grave, kVK_ANSI_Q] {
-            precondition(!policy.forwards(key, .maskCommand, repeating: false))
+        for flags: CGEventFlags in [[], .maskShift, .maskAlphaShift] {
+            precondition(!ShortcutPolicy.forwards(kVK_ANSI_A, flags))
         }
-        precondition(!policy.forwards(kVK_ANSI_T, .maskCommand, repeating: true))
-        policy.spaceOnly = true
-        precondition(policy.forwards(kVK_Space, .maskCommand, repeating: false))
-        precondition(!policy.forwards(kVK_Space, [.maskCommand, .maskShift], repeating: false))
-        precondition(!policy.forwards(kVK_ANSI_W, .maskCommand, repeating: false))
+        let escape: CGEventFlags = [.maskControl, .maskShift, .maskCommand]
+        precondition(ShortcutPolicy.isDisable(kVK_ANSI_Period, escape))
+        precondition(!ShortcutPolicy.forwards(kVK_ANSI_Period, escape))
+        for key in [kVK_Tab, kVK_ANSI_Grave, kVK_ANSI_Q, kVK_Space, kVK_ANSI_W] {
+            precondition(ShortcutPolicy.forwards(key, .maskCommand))
+        }
 
         let codes = [kVK_F13, kVK_F14, kVK_F15, kVK_F16, kVK_F17, kVK_F18, kVK_F19, kVK_F20]
-        for (bits, marker) in codes.enumerated() {
-            var flags: CGEventFlags = [.maskCommand, .maskAlphaShift]
+        for bits in 2...15 {
+            var flags: CGEventFlags = [.maskAlphaShift]
             if bits & 1 != 0 { flags.insert(.maskShift) }
             if bits & 2 != 0 { flags.insert(.maskControl) }
             if bits & 4 != 0 { flags.insert(.maskAlternate) }
+            if bits & 8 != 0 { flags.insert(.maskCommand) }
+            precondition(ShortcutPolicy.forwards(kVK_ANSI_T, flags))
             for down in [true, false] {
                 let key = CGEvent(keyboardEventSource: nil, virtualKey: CGKeyCode(kVK_ANSI_T), keyDown: down)!
                 key.flags = flags
-                let output = ViewerShortcuts.encoded(key, decoder: .legacy)!
+                let output = ViewerShortcuts.encoded(key)!
                 precondition(output.map(\.type) == [.keyDown, .keyUp, key.type])
                 for prefix in output.prefix(2) {
-                    precondition(prefix.getIntegerValueField(.keyboardEventKeycode) == marker)
-                    precondition(prefix.flags == [.maskSecondaryFn, .maskShift])
+                    precondition(prefix.getIntegerValueField(.keyboardEventKeycode) == codes[bits & 7])
+                    var expected: CGEventFlags = [.maskSecondaryFn, .maskShift, .maskControl]
+                    if bits & 8 == 0 { expected.insert(.maskAlternate) }
+                    precondition(prefix.flags == expected)
                 }
                 precondition(output[2].flags == .maskAlphaShift && key.flags == flags)
                 precondition(output[2].getIntegerValueField(.keyboardEventKeycode) == kVK_ANSI_T)
-                let automatic = ViewerShortcuts.encoded(key, decoder: .automatic)!
-                precondition(automatic.map(\.type) == [.keyDown, .keyUp, key.type])
-                for prefix in automatic.prefix(2) {
-                    precondition(prefix.getIntegerValueField(.keyboardEventKeycode) == marker)
-                    precondition(prefix.flags == [.maskSecondaryFn, .maskShift, .maskControl])
-                }
-                precondition(automatic[2].flags == .maskAlphaShift)
                 key.flags = []
-                precondition(ViewerShortcuts.encoded(key, decoder: .legacy)?.count == 1)
+                precondition(ViewerShortcuts.encoded(key)?.count == 1)
             }
         }
-        print("PASS: viewer trust, shortcut policy, eight modifier combinations and key releases")
+        print("PASS: connected viewer checks, local escape, 14 shortcut combinations and key releases")
     }
 }

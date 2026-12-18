@@ -21,7 +21,7 @@ if [[ "${head%%[[:space:]]*}" != "$GITHUB_SHA" ]]; then
 fi
 
 cat > release-notes.txt <<NOTES
-**Unofficial build of the anwarulislam/tailremote fork.** Includes the phone cursor magnifier and opt-in macOS Command forwarding.
+**Unofficial build of the anwarulislam/tailremote fork.** Includes the phone cursor magnifier and opt-in macOS shortcut forwarding.
 
 Built from [$GITHUB_SHA](https://github.com/$GITHUB_REPOSITORY/commit/$GITHUB_SHA) with [upstream $tag](https://github.com/LewisOrton/tailremote/releases/tag/$tag). The macOS app is ad hoc signed without notarization. Windows builds are unsigned. These packages use the upstream version number and are refreshed on pushes to main. See SHA256SUMS.txt for the current build.
 NOTES
