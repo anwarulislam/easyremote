@@ -44,7 +44,12 @@ npm test --prefix signaling
 npm run build --prefix signaling
 EASYREMOTE_TEST_OUTAGE=1 node tests/internet/direct.mjs
 EASYREMOTE_TEST_BLOCKED=1 node tests/internet/direct.mjs
+node tests/internet/webkit.mjs
+signaling/node_modules/.bin/playwright-core install firefox
+EASYREMOTE_BROWSER=firefox node tests/internet/direct.mjs
 ```
+
+The WebKit test launches an ephemeral macOS WKWebView with a hidden 390 × 706 viewport. This exercises WebKit's timer throttling without needing Safari remote automation. The Firefox test uses an isolated profile. Both request two fresh approvals and check generated video and a direct message. To test the deployed site and WSS broker, append `https://remote.anwar.bd` to either Node test command. These tests still need separate devices and networks to assess NAT traversal.
 
 Use `TAILREMOTE_SKIP_WEBRTC=1` only for the inherited private HTTP suite on an isolated build. All Internet builds require the pinned WebRTC framework. Both the executable and framework are signed. A missing Developer ID or notary profile prevents the official release script from proceeding. CI on main uploads an ad hoc zip and SHA-256 manifest. The separate signed workflow requires Apple credentials, runs macos/release.sh and produces signed artifacts. Do not tag or publish a stable build until the release checklist in plan.md passes. Use independent EasyRemote tags and corresponding source.
 

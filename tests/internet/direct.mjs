@@ -1,11 +1,20 @@
 // Only runs against the generated-pattern debug host. It has no input or capture adapter.
-import {chromium} from '../../signaling/node_modules/playwright-core/index.mjs'
+import {chromium,firefox} from '../../signaling/node_modules/playwright-core/index.mjs'
 import {execFileSync,spawn} from 'node:child_process'
+import {mkdirSync} from 'node:fs'
+import {resolve} from 'node:path'
 import {strict as assert} from 'node:assert'
 import {createInterface} from 'node:readline'
 import {setTimeout as delay} from 'node:timers/promises'
 
 const blocked=!!process.env.EASYREMOTE_TEST_BLOCKED
+const useFirefox=process.env.EASYREMOTE_BROWSER==='firefox'
+const home=resolve('.build/firefox-test')
+mkdirSync('.build',{recursive:true})
+if(useFirefox){
+  for(const folder of ['Library/Application Support/Firefox','Library/Caches/Firefox','tmp'])
+    mkdirSync(resolve(home,folder),{recursive:true})
+}
 const origin=process.argv[2]||'http://127.0.0.1:5173'
 const bin=execFileSync('swift',['build','--package-path','macos','--show-bin-path'],{encoding:'utf8'}).trim()+'/EasyRemote'
 const host=spawn(bin,['--test-pattern',origin])
@@ -18,7 +27,11 @@ createInterface({input:host.stdout}).on('line',line=>{
 host.stderr.on('data',()=>{})
 let browser
 try {
-  browser=await chromium.launch({channel:'chrome',headless:true})
+  if(useFirefox){
+    // Firefox on a Mac with no existing profiles needs an application support directory.
+    const env={...process.env,HOME:home,CFFIXED_USER_HOME:home,TMPDIR:resolve(home,'tmp')}
+    browser=await firefox.launch({headless:true,env})
+  }else browser=await chromium.launch({channel:'chrome',headless:true})
   const ctx=await browser.newContext({viewport:{width:1200,height:840}})
   // Simulate an ICE gatherer with no viable addresses, without modifying the OS network.
   if(blocked)await ctx.addInitScript(()=>{

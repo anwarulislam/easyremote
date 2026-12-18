@@ -29,6 +29,10 @@ Commands are in [the development guide](DEVELOPMENT.md). The starting point was 
 
 The deployed site served the viewer and its matching source link over HTTPS. Private API routes returned 404. A temporary P-256 host tested signed registration, idle socket expiry, cancellation, reference matching, rejection and revocation on the public WSS endpoints. The mobile layout test used desktop Chrome with touch emulation. Public DNS returned the new records before the development Mac's system resolver, so these first checks used explicit DNS resolution with the normal domain and TLS validation. The initial response included an analytics script blocked by the site's content security policy. The site now requests unmodified responses.
 
+Once the DNS cache expired, the standard Chrome and native Mac test ran through the public domain twice. Both direct pairs were host / host with video and echo after 7.04 s and 6.83 s. The second visit used Recents and required a fresh reference. Both HTTP responses had the current source link, no third-party script and the intended security policy. GitHub's Mac runner passed 158 XCTest checks after the offline hub fixture was updated.
+
+Firefox 162 with H.264 and the local broker passed two sessions in 6.99 s and 6.90 s. The host reported host / prflx and Firefox reported host / host. A Playwright WebKit build gathered no candidates in 20 seconds and failed closed. The Mac's system WKWebView gathered host and srflx candidates, but it throttled the old polling loop when hidden. With a single gathering deadline and a completion listener, both WKWebView sessions decoded the pattern and echoed a message on host / host pairs. These were same-machine tests without a live desktop, so real phone, Safari app and cross-network results remain open.
+
 ## Before release
 
 These are open checks. Keep the preview label until they pass.

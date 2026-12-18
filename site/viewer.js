@@ -9,6 +9,22 @@ const decode=s=>Uint8Array.from(atob(s),x=>x.charCodeAt(0))
 const encode=s=>new TextEncoder().encode(s)
 const hash=async data=>btoa(String.fromCharCode(...new Uint8Array(await crypto.subtle.digest('SHA-256',data))))
 const delay=ms=>new Promise(resolve=>setTimeout(resolve,ms))
+// A background page may throttle each individual timer to a second or longer.
+// Use one deadline for gathering, and finish as soon as the browser reports completion.
+function waitForCandidates(pc){
+  if(pc.iceGatheringState==='complete')return Promise.resolve()
+  return new Promise(resolve=>{
+    function finish(){
+      clearTimeout(timeout)
+      pc.removeEventListener('icegatheringstatechange',check)
+      resolve()
+    }
+    function check(){if(pc.iceGatheringState==='complete')finish()}
+    const timeout=setTimeout(finish,6000)
+    pc.addEventListener('icegatheringstatechange',check)
+    check()
+  })
+}
 const icon='<svg aria-hidden="true" viewBox="0 0 24 24" stroke="#386854" fill="none" stroke-width="1.6" stroke-linecap="round"><rect x="2" y="3.5" width="20" height="14" rx="2"/><path d="M12 18v3m-5 0h10"/></svg>'
 function render(){
   const root=$('computers'),rows=recents()
@@ -133,7 +149,7 @@ class Attempt {
       this.deadline=setTimeout(()=>this.end('failed'),20000)
       text('feedback','Approved. Checking the direct connection…')
       await this.pc.setLocalDescription(this.offer)
-      for(let i=0;i<60&&this.active&&this.pc.iceGatheringState!=='complete';i++)await delay(100)
+      await waitForCandidates(this.pc)
       if(!this.active)return
       const sdp=this.pc.localDescription.sdp
       if(fingerprint(sdp)!==this.fp||!sdp.includes('a=candidate:'))throw Error()
