@@ -15,6 +15,8 @@ final class HubViewController: NSViewController {
 
     // Titlebar controls
     let titlebarTabsContainer = ThemedView(style: .fill(.labelColor, alpha: 0.06))
+    lazy var internetCard = InternetCard(host:model.host)
+    var internetTabBtn: ShareTabButton!
     var tailscaleTabBtn: ShareTabButton!
     var directTabBtn: ShareTabButton!
     private let statusPill = ThemedView(pill: true)
@@ -99,11 +101,12 @@ final class HubViewController: NSViewController {
         titlebarContainer.addSubview(titlebarBar)
         rootView.addSubview(titlebarContainer)
 
+        internetTabBtn = ShareTabButton(title: "Internet") { [weak self] in self?.model.shareTab = .internet }
         tailscaleTabBtn = ShareTabButton(title: "Tailscale") { [weak self] in self?.model.shareTab = .tailscale }
-        directTabBtn = ShareTabButton(title: "LAN / VPN") { [weak self] in self?.model.shareTab = .direct }
+        directTabBtn = ShareTabButton(title: "LAN") { [weak self] in self?.model.shareTab = .direct }
         titlebarTabsContainer.layer?.cornerRadius = 8
         titlebarTabsContainer.layer?.cornerCurve = .continuous
-        let tabsStack = HubTheme.makeStack([tailscaleTabBtn.control, directTabBtn.control], orientation: .horizontal, alignment: .centerY, spacing: 2)
+        let tabsStack = HubTheme.makeStack([internetTabBtn.control, tailscaleTabBtn.control, directTabBtn.control], orientation: .horizontal, alignment: .centerY, spacing: 2)
         titlebarTabsContainer.addSubview(tabsStack)
         tabsStack.pinEdges(to: titlebarTabsContainer, inset: 2)
 
@@ -151,7 +154,7 @@ final class HubViewController: NSViewController {
 
         // Share section
         permissionsBanner = PermissionsBanner { [weak self] kind in self?.model.requestPermission(kind) }
-        let shareCardContent = HubTheme.makeStack([tailscaleCard.view, directCard.view], orientation: .vertical, alignment: .width, spacing: 0)
+        let shareCardContent = HubTheme.makeStack([internetCard.view, internetCard.tailscaleSwitch, tailscaleCard.view, directCard.view], orientation: .vertical, alignment: .width, spacing: 0)
         shareCard.addSubview(shareCardContent)
         shareCardContent.pinEdges(to: shareCard, inset: 16)
 
@@ -266,16 +269,22 @@ final class HubViewController: NSViewController {
         renderedState = state
 
         let lang = AppLanguage.shared
-        let permissionsReady = state.screenRecording && state.accessibility
+        let isInternet = state.shareTab == .internet
+        let permissionsReady = state.screenRecording && (state.accessibility || isInternet)
+        internetTabBtn.update(selected:isInternet,active:model.host.internet.online)
+        internetCard.refresh()
+        internetCard.view.isHidden = !isInternet
+        internetCard.tailscaleSwitch.isHidden = state.shareTab != .tailscale
+        remoteUnlockCheckbox.isHidden = isInternet
 
         // Titlebar tabs & right controls
-        let tsActive = state.remoteURL != nil && state.networkError == nil
+        let tsActive = model.host.acceptTailscale && state.remoteURL != nil && state.networkError == nil
         let dnActive = state.directEnabled && state.directError == nil
         tailscaleTabBtn.update(selected: state.shareTab == .tailscale, active: tsActive)
         directTabBtn.update(selected: state.shareTab == .direct, active: dnActive)
-        titlebarTabsContainer.isHidden = !permissionsReady
+        titlebarTabsContainer.isHidden = false
 
-        let online = tsActive || dnActive
+        let online = model.host.internet.online || tsActive || dnActive
         let ready = online && permissionsReady
         statusLabel.stringValue = !online
             ? lang.t("status.offline")
@@ -291,16 +300,16 @@ final class HubViewController: NSViewController {
 
         // Share section
         shareTitleLabel.stringValue = lang.t("share.title")
-        permissionsBanner.view.isHidden = permissionsReady
-        shareCard.isHidden = !permissionsReady
-        if !permissionsReady {
+        permissionsBanner.view.isHidden = state.screenRecording && state.accessibility
+        shareCard.isHidden = !permissionsReady && !isInternet
+        if !permissionsBanner.view.isHidden { permissionsBanner.update(state: state, lang: lang) }
+        if !permissionsReady && !isInternet {
             directCard.closePortPopover()
-            permissionsBanner.update(state: state, lang: lang)
         } else {
             let showTailscale = state.shareTab == .tailscale
             tailscaleCard.view.isHidden = !showTailscale
-            directCard.view.isHidden = showTailscale
-            if showTailscale {
+            directCard.view.isHidden = state.shareTab != .direct
+            if isInternet { directCard.closePortPopover() } else if showTailscale {
                 directCard.closePortPopover()
                 tailscaleCard.update(state: state, lang: lang)
             } else {
@@ -458,9 +467,9 @@ final class HubViewController: NSViewController {
             btn.addSubview(stack)
             stack.pinEdges(to: btn, horizontal: 6, vertical: 2)
             btn.hoverLabel = versionLabel
-            btn.toolTip = lang.t("menu.checkUpdates")
-            btn.customAccessibilityLabel = "v\(state.appVersion), \(lang.t("menu.checkUpdates"))"
-            btn.onClick = { updater.checkForUpdates(manual: true) }
+            btn.toolTip = "EasyRemote source"
+            btn.customAccessibilityLabel = "EasyRemote source"
+            btn.onClick = { NSWorkspace.shared.open(URL(string:"https://github.com/anwarulislam/easyremote")!) }
             next = btn
         }
 
@@ -559,11 +568,6 @@ final class HubViewController: NSViewController {
     }
 
     private func troubleshootingURL() -> URL {
-        let map = [
-            "zh-Hans": "/zh", "zh-Hant": "/zh-tw", "ja": "/ja", "ko": "/ko",
-            "de": "/de", "fr": "/fr", "es": "/es", "pt": "/pt"
-        ]
-        let prefix = map[AppLanguage.shared.resolvedCode] ?? ""
         return URL(string: "https://github.com/anwarulislam/easyremote#troubleshooting")!
     }
 

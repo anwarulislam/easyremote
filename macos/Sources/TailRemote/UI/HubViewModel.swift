@@ -32,6 +32,7 @@ struct HubState: Equatable {
     let selectedDirectAddress: String
     let directError: String?
     let directCopied: Bool
+    let internetStatus: String
     let shareTab: HubViewModel.ShareTab
     let aiCopiedTarget: AICopyTarget?
     let updaterState: AppUpdater.State
@@ -56,7 +57,7 @@ struct HubState: Equatable {
 
 @MainActor
 final class HubViewModel {
-    private let host: HostController
+    let host: HostController
     let updater: AppUpdater
     private let onSyncTailnet: (@escaping @MainActor () -> Void) -> Void
     private let onOpenPeer: (DesktopPeer) -> Void
@@ -147,14 +148,14 @@ final class HubViewModel {
     var directCopied = false {
         didSet { if directCopied != oldValue { notifyChange() } }
     }
-    var shareTab: ShareTab = (UserDefaults.standard.string(forKey: "ShareTab") == "direct" ? .direct : .tailscale) {
+    var shareTab: ShareTab = ShareTab(rawValue: UserDefaults.standard.string(forKey: "ShareTab") ?? "") ?? .internet {
         didSet {
             #if !EASYREMOTE_RELEASE_APP || EASYREMOTE_UI_TEST
             if !UITestHarness.isEnabled(CommandLine.arguments) {
-                UserDefaults.standard.set(shareTab == .direct ? "direct" : "tailscale", forKey: "ShareTab")
+                UserDefaults.standard.set(shareTab.rawValue, forKey: "ShareTab")
             }
             #else
-            UserDefaults.standard.set(shareTab == .direct ? "direct" : "tailscale", forKey: "ShareTab")
+            UserDefaults.standard.set(shareTab.rawValue, forKey: "ShareTab")
             #endif
             if shareTab != oldValue { notifyChange() }
         }
@@ -167,8 +168,8 @@ final class HubViewModel {
     private var peerCopyResetWork: DispatchWorkItem?
     private var aiCopyResetWork: DispatchWorkItem?
 
-    enum ShareTab: Equatable {
-        case tailscale, direct
+    enum ShareTab: String {
+        case internet, tailscale, direct
     }
 
     var directShareURL: String? {
@@ -243,6 +244,7 @@ final class HubViewModel {
             selectedDirectAddress: selectedDirectAddress,
             directError: directError,
             directCopied: directCopied,
+            internetStatus: host.internet.status,
             shareTab: shareTab,
             aiCopiedTarget: aiCopiedTarget,
             updaterState: updater.state,

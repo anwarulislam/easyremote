@@ -85,7 +85,7 @@ actor HostHTTPServer {
     typealias UploadCreator = @Sendable (String, String, String?, String?, Bool, String?) async throws -> (url: URL, handle: FileHandle?, relativePath: String, releaseLease: (@Sendable () -> Void)?)
     typealias DownloadLookup = @Sendable (String) async -> (url: URL, name: String)?
 
-    private static let directCookieName = "tr_direct"
+    private static let directCookieName = "er_direct"
     private static let authWindowSeconds: TimeInterval = 60
     private static let authMaxFailures = 5
 
@@ -614,7 +614,10 @@ actor HostHTTPServer {
         if path == "/" || path.hasPrefix("/display/") {
             return ("index.html", "text/html; charset=utf-8")
         }
-        // The bundle ships flat, read-only web assets.
+        if path.range(of: #"^/i18n/(de|es|fr|ja|ko|pt|zh-Hans|zh-Hant)\.json$"#, options: .regularExpression) != nil {
+            return (String(path.dropFirst()), "application/json; charset=utf-8")
+        }
+        // The rest of the bundle ships flat, read-only web assets.
         let file = String(path.dropFirst())
         guard !file.contains("/") else { return nil }
         switch (file as NSString).pathExtension {

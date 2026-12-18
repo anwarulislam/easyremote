@@ -73,6 +73,8 @@ app="$PWD/.build/EasyRemote.app"
 
 rm -rf "$app/Contents/Frameworks"
 mkdir -p "$app/Contents/"{MacOS,Resources,Library/LaunchDaemons}
+cp ../LICENSE ../THIRD_PARTY_LICENSES.md "$app/Contents/Resources/"
+cp .build/artifacts/webrtc/WebRTC/WebRTC.xcframework/LICENSE "$app/Contents/Resources/WebRTC-LICENSE"
 cp Packaging/Info.plist "$app/Contents/Info.plist"
 rm -f "$app/Contents/Resources/Assets.car"
 cp Packaging/EasyRemote.icns "$app/Contents/Resources/"
@@ -84,6 +86,7 @@ if [[ "$configuration" == "release" ]]; then
     # Served dynamically (180x180 PNG cached from EasyRemote.icns) by Server.swift.
     rm -f "$app/Contents/Resources/Web/icon-180.png"
     python3 ../scripts/minify-web.py "$app/Contents/Resources/Web"
+    python3 ../scripts/minify-web.py --export-i18n "$app/Contents/Resources/Web/i18n" ../web
     strip -N "$app/Contents/MacOS/EasyRemote"
 fi
 

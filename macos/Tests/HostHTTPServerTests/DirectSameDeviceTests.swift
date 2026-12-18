@@ -279,7 +279,7 @@ final class DirectSameDeviceTests: XCTestCase {
             XCTAssertTrue(html.contains("\"sameDevice\":true"), "initial status HTML on \(targetHost) should set sameDevice:true")
 
             var authHeaders = spoofHeaders
-            authHeaders["Cookie"] = "tr_direct=\(token)"
+            authHeaders["Cookie"] = "er_direct=\(token)"
             let statusResp = try request("/api/status", host: targetHost, headers: authHeaders, on: directPort)
             XCTAssertEqual(statusResp.status, 200)
             let statusJSON = try parseJSON(statusResp.body)

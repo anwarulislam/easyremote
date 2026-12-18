@@ -1,3 +1,7 @@
-> **Notice:** EasyRemote is open source, not open contribution - external pull requests are closed automatically to keep the native hosts minimal and architecturally consistent.
->
-> To report a bug (with `easyremote status` if relevant) or suggest a feature, please open an [Issue](https://github.com/anwarulislam/easyremote/issues) instead.
+## Change
+
+Describe what changed, which platforms are affected and how you verified it. For upstream fixes, include the source commit and any adjustments for EasyRemote.
+
+## Consent and privacy
+
+Explain any changes to approval, permissions, connection paths or retained data. Remove sensitive values from diagnostics.

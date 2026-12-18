@@ -7,6 +7,14 @@ import ServiceManagement
 @MainActor
 enum EasyRemoteApp {
     static func main() {
+        #if DEBUG
+        if CommandLine.arguments.count == 3 && CommandLine.arguments[1] == "--test-pattern" {
+            let host = InternetHost()
+            host.testPattern(service:CommandLine.arguments[2])
+            withExtendedLifetime(host) { RunLoop.main.run() }
+            return
+        }
+        #endif
         if CommandLine.arguments.contains("--daemon") {
             PrivilegedInputDaemon.run()
         }
@@ -63,7 +71,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         menu.delegate = self
         statusItem.menu = menu
         if !uiTestMode {
+            host.internet.changed = { [weak self] in
+                guard let self else { return }
+                let live = self.host.internet.sharing
+                self.statusItem.length = live ? NSStatusItem.variableLength : NSStatusItem.squareLength
+                self.statusItem.button?.title = live ? " Sharing" : ""
+                self.statusItem.button?.image = Self.makeStatusBarIcon(live ? .systemRed : nil)
+                self.statusItem.button?.toolTip = live ? "EasyRemote · End Session" : "EasyRemote"
+                self.hubModel?.notifyChange()
+            }
+            host.internet.start()
             shortcuts.onStatus = { [weak self] message, color in
+                guard self?.host.internet.sharing != true else { return }
                 self?.statusItem.button?.image = Self.makeStatusBarIcon(color)
                 self?.statusItem.button?.toolTip = "EasyRemote — " + message
             }
@@ -93,7 +112,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             },
             createUpload: { [host] filename, destination, relativePath, transferId, isDirectory, destinationPath in
                 try await MainActor.run {
-                    try host.transfer.createUploadFileWithLease(
+                    guard !host.internet.reserved else { throw PlatformError("Sharing unavailable.",status:409) }
+                    return try host.transfer.createUploadFileWithLease(
                         filename: filename,
                         destination: destination,
                         relativePath: relativePath,
@@ -105,7 +125,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             },
             downloadLookup: { [host] token in
                 await MainActor.run {
-                    guard let entry = host.transfer.download(for: token) else { return nil }
+                    guard !host.internet.reserved, let entry = host.transfer.download(for: token) else { return nil }
                     return (entry.url, entry.name)
                 }
             }
@@ -214,6 +234,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     func applicationWillTerminate(_ notification: Notification) {
+        host.internet.stop()
         shortcuts.configure(enabled: false)
         tailnetRecovery.stop()
         menuDiscoveryGen &+= 1
@@ -309,8 +330,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
     }
 
+    @objc private func endInternet() { host.internet.end() }
+
     func menuNeedsUpdate(_ menu: NSMenu) {
         menu.removeAllItems()
+        if host.internet.sharing {
+            menu.addItem(withTitle:"End Session",action:#selector(endInternet),keyEquivalent:"").target = self
+            menu.addItem(.separator())
+        }
         let title = startupError ?? (host.access == nil
             ? AppLanguage.t("menu.local")
             : AppLanguage.t("menu.connected", ["count": "\(host.media.sessionCount)"]))

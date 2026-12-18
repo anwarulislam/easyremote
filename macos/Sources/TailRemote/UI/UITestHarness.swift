@@ -121,6 +121,7 @@ enum UITestHarness {
         }
 
         model.performBatch {
+            model.shareTab = .tailscale
             model.screenRecording = false
             model.accessibility = false
         }
@@ -142,6 +143,9 @@ enum UITestHarness {
         check(vc.permissionsBanner.view.isHidden && !vc.shareCard.isHidden, "smoke-share")
         check(!vc.peersCard.isHidden && vc.emptyCard.isHidden, "smoke-peers")
 
+        check(vc.internetTabBtn.control.accessibilityPerformPress(), "smoke-tab-internet")
+        win.layoutIfNeeded()
+        check(model.shareTab == .internet && !vc.internetCard.view.isHidden, "smoke-tab-internet-state")
         check(vc.directTabBtn.control.accessibilityPerformPress(), "smoke-tab-direct")
         win.layoutIfNeeded()
         check(model.shareTab == .direct && !vc.directCard.view.isHidden, "smoke-tab-direct-state")

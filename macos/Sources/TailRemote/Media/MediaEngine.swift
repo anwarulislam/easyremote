@@ -171,6 +171,10 @@ final class MediaEngine {
         return sessions.values.contains { $0.viewer?.TailscaleIPs?.contains(address) == true }
     }
 
+    func endTailscaleViewers() {
+        for id in sessions.compactMap({ $0.value.direct ? nil : $0.key }) { close(sessionID:id) }
+    }
+
     func endDirectViewers() {
         var ids: [String] = []
         for (id, session) in sessions where session.direct { ids.append(id) }

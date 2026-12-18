@@ -8,6 +8,8 @@ enum ViewerShortcutTests {
         func viewer(_ text: String) -> ViewerOrigin? {
             URL(string: text).flatMap(ViewerOrigin.viewer)
         }
+        precondition(viewer("https://remote.anwar.bd") == nil)
+        precondition(viewer("https://REMOTE.anwar.bd./display/1") == nil)
         let allowed = viewer("https://mac.example")!
         precondition(viewer("https://MAC.example:443/display/1?test=1#fragment") == allowed)
         for url in ["https://mac.example.fake", "https://mac.example:7543", "http://mac.example",

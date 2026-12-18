@@ -141,14 +141,14 @@ final class DirectShortTokenTests: XCTestCase {
         XCTAssertEqual(upper.headers["location"], "/")
         XCTAssertEqual(upper.headers["referrer-policy"], "no-referrer")
         let upperCookie = upper.headers["set-cookie"] ?? ""
-        XCTAssertTrue(upperCookie.contains("tr_direct=\(token)"))
+        XCTAssertTrue(upperCookie.contains("er_direct=\(token)"))
         XCTAssertTrue(upperCookie.contains("HttpOnly"))
 
         // GET /t/<normalized> (lowercase + hyphen + o->0, l->1) sets canonical cookie and 302 redirects to /
         let lower = try request("/t/ao-klm7", on: directPort)
         XCTAssertEqual(lower.status, 302)
         XCTAssertEqual(lower.headers["location"], "/")
-        XCTAssertTrue((lower.headers["set-cookie"] ?? "").contains("tr_direct=\(token)"))
+        XCTAssertTrue((lower.headers["set-cookie"] ?? "").contains("er_direct=\(token)"))
 
         // POST /api/auth accepts normalized Crockford input (spaces, hyphen, o->0, i/l->1)
         for variant in ["a0k-1m7", " aok im7 ", "AOKLM7", "a0k1m7"] {
@@ -160,11 +160,11 @@ final class DirectShortTokenTests: XCTestCase {
                 on: directPort
             )
             XCTAssertEqual(auth.status, 200, "variant \(variant) should authenticate")
-            XCTAssertTrue((auth.headers["set-cookie"] ?? "").contains("tr_direct=\(token)"))
+            XCTAssertTrue((auth.headers["set-cookie"] ?? "").contains("er_direct=\(token)"))
         }
 
         // Resulting cookie authenticates /api/state
-        let state = try request("/api/state", headers: ["Cookie": "tr_direct=\(token)"], on: directPort)
+        let state = try request("/api/state", headers: ["Cookie": "er_direct=\(token)"], on: directPort)
         XCTAssertEqual(state.status, 200)
         XCTAssertEqual(state.json["direct"] as? Bool, true)
     }
@@ -177,7 +177,7 @@ final class DirectShortTokenTests: XCTestCase {
 
         let bootstrap = try request("/?token=\(legacy)", on: directPort)
         XCTAssertEqual(bootstrap.status, 200)
-        XCTAssertTrue((bootstrap.headers["set-cookie"] ?? "").contains("tr_direct=\(legacy)"))
+        XCTAssertTrue((bootstrap.headers["set-cookie"] ?? "").contains("er_direct=\(legacy)"))
 
         // Legacy tokens must NOT be Crockford-normalized (uppercase/hyphenated should fail).
         let wrong = try request(
@@ -254,7 +254,7 @@ final class DirectShortTokenTests: XCTestCase {
         try await server.configureDirect(DirectNetworkConfig(enabled: true, port: directPort, token: rotated))
         let afterRotate = try request("/T/\(rotated)", on: directPort)
         XCTAssertEqual(afterRotate.status, 302)
-        XCTAssertTrue((afterRotate.headers["set-cookie"] ?? "").contains("tr_direct=\(rotated)"))
+        XCTAssertTrue((afterRotate.headers["set-cookie"] ?? "").contains("er_direct=\(rotated)"))
     }
 
     func testGlobalRateLimitAcrossDistinctClientIPs() async throws {
@@ -288,7 +288,7 @@ final class DirectShortTokenTests: XCTestCase {
         try await server.configureDirect(DirectNetworkConfig(enabled: true, port: directPort, token: token))
         let ok = try request("/T/\(token)", host: altIP, on: directPort)
         XCTAssertEqual(ok.status, 302)
-        XCTAssertTrue((ok.headers["set-cookie"] ?? "").contains("tr_direct=\(token)"))
+        XCTAssertTrue((ok.headers["set-cookie"] ?? "").contains("er_direct=\(token)"))
     }
 
     func testCookieGuessesTriggerRateLimitAndBlockEvenValidCookieDuringCooldown() async throws {
@@ -298,22 +298,22 @@ final class DirectShortTokenTests: XCTestCase {
 
         // First 4 wrong cookie guesses return 401 and clear the stale cookie.
         for i in 1...4 {
-            let r = try request("/api/status", headers: ["Cookie": "tr_direct=BAD00\(i)"], on: directPort)
+            let r = try request("/api/status", headers: ["Cookie": "er_direct=BAD00\(i)"], on: directPort)
             XCTAssertEqual(r.status, 401)
             let sc = r.headers["set-cookie"] ?? ""
-            XCTAssertTrue(sc.contains("tr_direct=;"), "stale cookie should be cleared on 401, got: \(sc)")
+            XCTAssertTrue(sc.contains("er_direct=;"), "stale cookie should be cleared on 401, got: \(sc)")
             XCTAssertTrue(sc.contains("Max-Age=0"), "stale cookie clear should include Max-Age=0, got: \(sc)")
         }
 
         // 5th wrong cookie guess trips the threshold and returns 429 with Retry-After + cookie clear.
-        let fifth = try request("/api/status", headers: ["Cookie": "tr_direct=BAD005"], on: directPort)
+        let fifth = try request("/api/status", headers: ["Cookie": "er_direct=BAD005"], on: directPort)
         XCTAssertEqual(fifth.status, 429)
         let retryFifth = Int(fifth.headers["retry-after"] ?? "") ?? 0
         XCTAssertTrue((1...60).contains(retryFifth))
         XCTAssertTrue((fifth.headers["set-cookie"] ?? "").contains("Max-Age=0"))
 
         // 6th request carrying the *correct* cookie is ALSO rejected with 429 during cooldown.
-        let validDuringCooldown = try request("/api/status", headers: ["Cookie": "tr_direct=\(token)"], on: directPort)
+        let validDuringCooldown = try request("/api/status", headers: ["Cookie": "er_direct=\(token)"], on: directPort)
         XCTAssertEqual(validDuringCooldown.status, 429)
         let retrySixth = Int(validDuringCooldown.headers["retry-after"] ?? "") ?? 0
         XCTAssertTrue((1...60).contains(retrySixth))

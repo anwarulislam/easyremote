@@ -12,6 +12,22 @@ final class HostController {
         }
         return "desktop"
     }()
+    private var pendingPrivate = 0
+    lazy var internet: InternetHost = {
+        let service = InternetHost()
+        service.privateBusy = { [weak self] in
+            guard let self else { return true }
+            return self.pendingPrivate > 0 || self.media.sessionCount > 0
+        }
+        return service
+    }()
+    var acceptTailscale = UserDefaults.standard.object(forKey:"AcceptTailscale") as? Bool ?? true {
+        didSet {
+            UserDefaults.standard.set(acceptTailscale,forKey:"AcceptTailscale")
+            if !acceptTailscale { media.endTailscaleViewers() }
+            internet.changed?()
+        }
+    }
     let displays = PlatformDisplays()
     let transfer = PlatformTransfer()
     let dropProbe = DropTargetProbe()
@@ -383,6 +399,9 @@ final class HostController {
 
     @inline(never)
     private func handleOffer(_ req: HostRequest) async throws -> Any {
+        guard !internet.reserved, req.direct || acceptTailscale else { throw PlatformError("Sharing unavailable.", status: 409) }
+        pendingPrivate += 1
+        defer { pendingPrivate -= 1 }
         if req.direct {
             guard directConfig.enabled, req.directToken == directConfig.token else {
                 throw PlatformError("Direct access has expired.", status: 401)
@@ -413,6 +432,7 @@ final class HostController {
                 hostIPs = link.hostIPs
                 viewer = link.viewer
             }
+            guard req.direct || acceptTailscale else { throw PlatformError("Sharing unavailable.", status: 409) }
             let result = try await media.answer(
                 sdp: parsed.sdp, displayID: parsed.display, fps: parsed.fps,
                 maxBitrateMbps: parsed.maxBitrateMbps, showCursor: parsed.showCursor,
@@ -421,6 +441,10 @@ final class HostController {
                 hostIPs: hostIPs, viewer: viewer, direct: req.direct,
                 switchDirection: parsed.switchDirection, trace: parsed.trace
             )
+            if !req.direct && !acceptTailscale {
+                media.close(sessionID:result.sessionID)
+                throw PlatformError("Sharing unavailable.", status:409)
+            }
             return ["sessionID": result.sessionID, "sdp": result.sdp]
         } catch {
             media.lastSessionError = error.localizedDescription
@@ -580,6 +604,9 @@ final class HostController {
 
     func handle(_ req: HostRequest) async -> HostResponse {
         do {
+            guard req.local || (!internet.reserved && (req.direct || acceptTailscale)) else {
+                throw PlatformError("Sharing unavailable.", status:409)
+            }
             if let syncPayload = try handleSyncRoute(req) {
                 return try .json(syncPayload)
             }

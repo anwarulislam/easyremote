@@ -1,12 +1,15 @@
 # Third-Party Licenses
 
-TailRemote is licensed under the **GNU Affero General Public License v3.0 (AGPL-3.0)** (see [LICENSE](LICENSE)).
+EasyRemote derives from TailRemote and is licensed under the **GNU Affero General Public License v3.0 (AGPL-3.0)** (see [LICENSE](LICENSE)).
 
-TailRemote links against the following third-party open-source library:
+EasyRemote links the following libraries.
 
 | Component | Platform | License | Source |
 |---|---|---|---|
 | **Mbed TLS** | macOS, Windows | Apache-2.0 OR GPL-2.0-or-later | https://github.com/Mbed-TLS/mbedtls |
+| **WebRTC M158** | macOS Internet sharing | BSD-3-Clause | [stasel/WebRTC](https://github.com/stasel/WebRTC/tree/158.0.0) |
+
+The application includes the framework license in Resources/WebRTC-LICENSE. TailRemote's private network transport remains in use.
 
 ### Optional Runtime Downloads (Not Bundled)
 
@@ -14,7 +17,7 @@ TailRemote links against the following third-party open-source library:
 
 ### Test & Benchmark Dependencies (Not Bundled in Releases)
 
-- **WebRTC (`stasel/WebRTC` & `RTCAudioDeviceSupport`)** (macOS tests only, BSD-3-Clause, https://github.com/stasel/WebRTC): used solely by `MediaTransportTests` as a reference receiver (see [macos/Sources/RTCAudioDeviceSupport/LICENSE](macos/Sources/RTCAudioDeviceSupport/LICENSE)).
+- **`RTCAudioDeviceSupport`** (macOS tests only, BSD-3-Clause, https://github.com/stasel/WebRTC): used by `MediaTransportTests` for the reference receiver (see [macos/Sources/RTCAudioDeviceSupport/LICENSE](macos/Sources/RTCAudioDeviceSupport/LICENSE)).
 
 ---
 
