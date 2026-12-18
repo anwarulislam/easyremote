@@ -59,7 +59,7 @@ enum EasyRemoteCLI {
     @inline(never)
     private static func printHelp() {
         puts("""
-        EasyRemote - Remote desktop over Tailscale
+        EasyRemote - Internet, Tailscale and LAN remote support
 
         Usage:
           easyremote                         Open the EasyRemote desktop window

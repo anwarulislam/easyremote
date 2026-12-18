@@ -150,7 +150,7 @@ final class InternetHost: NSObject {
         }
     }
     private func send(_ type: String,_ fields: [String:Any] = [:]) {
-        guard let ws = socket else { return }
+        guard let ws = socket, online || type == "host.prove" else { return }
         var m = fields
         m["type"] = type; m["version"] = 1
         if let request, !type.hasPrefix("host."), m["requestId"] == nil { m["requestId"] = request }

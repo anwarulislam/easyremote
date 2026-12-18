@@ -25,7 +25,7 @@
     <key>LSUIElement</key>
     <true/>
     <key>NSLocalNetworkUsageDescription</key>
-    <string>EasyRemote connects your browser to this Mac over your Tailscale network.</string>
+    <string>EasyRemote uses your local network to connect a browser directly to this Mac.</string>
     <key>NSAudioCaptureUsageDescription</key>
     <string>Stream this Mac’s system audio when the viewer turns sound on.</string>
 </dict>

@@ -65,6 +65,13 @@ final class DirectPeer: NSObject {
     private var capture: SCStream?
     private var input: PlatformInputSession?
     private var frames: ScreenSource!
+    private var fullSize = (width: Int32(640), height: Int32(360))
+    private var lowBandwidth = false
+    private func applyQuality() {
+        let factor: Int32 = lowBandwidth ? 2 : 1
+        frames.source.adaptOutputFormat(toWidth: fullSize.width / factor, height: fullSize.height / factor,
+                                       fps: lowBandwidth ? 15 : 30)
+    }
     private var task: Task<Void, Never>?
     private var closed = false
     private var ready = false
@@ -187,6 +194,8 @@ final class DirectPeer: NSObject {
         let scale = min(1.0, 1920.0 / Double(max(display.width, display.height)))
         config.width = max(2, Int(Double(display.width) * scale) / 2 * 2)
         config.height = max(2, Int(Double(display.height) * scale) / 2 * 2)
+        fullSize = (Int32(config.width),Int32(config.height))
+        applyQuality()
         config.showsCursor = true
         config.pixelFormat = kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange
         config.minimumFrameInterval = CMTime(value: 1, timescale: 30)
@@ -222,6 +231,10 @@ final class DirectPeer: NSObject {
         guard dc === channel, let m = try? JSONSerialization.jsonObject(with: data) as? [String:Any],
               m["requestId"] as? String == request else { return }
         switch m["type"] as? String {
+        case "video.quality" where ready:
+            guard let low = m["low"] as? Bool, low != lowBandwidth else { return }
+            lowBandwidth = low
+            applyQuality()
         case "input.text":
             guard let input, gate.enabled, !NSApp.isActive,
                   let text = m["text"] as? String, text.utf8.count <= 128, text.count == 1,

@@ -104,8 +104,8 @@ class Attempt {
   signal(type,fields={}){
     if(this.ws?.readyState===1)this.ws.send(JSON.stringify({version:1,type,requestId:this.requestId,...fields}))
   }
-  direct(type){
-    if(this.dc?.readyState==='open')this.dc.send(JSON.stringify({type,requestId:this.requestId}))
+  direct(type,fields={}){
+    if(this.dc?.readyState==='open')this.dc.send(JSON.stringify({type,requestId:this.requestId,...fields}))
   }
   async message(data){
     if(!this.active||data.length>49152)return
@@ -175,7 +175,13 @@ class Attempt {
     $('home').hidden=true
     $('direct').title=this.pair
     text('permission',this.control?'View & control':'View only')
-    this.direct('test.echo')
+    if(location.hostname==='127.0.0.1'||location.hostname==='localhost'||new URL(location.href).searchParams.has('test'))this.direct('test.echo')
+    $('quality').onclick=()=>{
+      const low=$('quality').getAttribute('aria-pressed')!=='true'
+      $('quality').setAttribute('aria-pressed',String(low))
+      text('quality',low?'SD':'HD')
+      this.direct('video.quality',{low})
+    }
     const video=$('screen')
     const seen=()=>{if(this.active&&video.videoWidth){remember(id,this.keyHash);render()}}
     video.onplaying=seen

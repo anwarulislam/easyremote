@@ -81,6 +81,8 @@ cp Packaging/EasyRemote.icns "$app/Contents/Resources/"
 cp Packaging/bd.anwar.easyremote.daemon.plist "$app/Contents/Library/LaunchDaemons/"
 cp "$products/EasyRemote" "$app/Contents/MacOS/"
 rsync -a --delete ../web/ "$app/Contents/Resources/Web/"
+revision=$(git rev-parse HEAD 2>/dev/null || echo main)
+sed -i '' "s|github.com/anwarulislam/easyremote/tree/main|github.com/anwarulislam/easyremote/tree/$revision|g" "$app/Contents/Resources/Web/index.html"
 
 if [[ "$configuration" == "release" ]]; then
     # Served dynamically (180x180 PNG cached from EasyRemote.icns) by Server.swift.
@@ -126,6 +128,11 @@ if [[ ! -d "$framework" ]]; then
 fi
 mkdir -p "$app/Contents/Frameworks"
 ditto --arch arm64 "$framework" "$app/Contents/Frameworks/WebRTC.framework"
+binary="$app/Contents/Frameworks/WebRTC.framework/Versions/A/WebRTC"
+if [[ $(lipo -archs "$binary") != "arm64" ]]; then
+    lipo "$binary" -thin arm64 -output "$binary.arm64"
+    mv "$binary.arm64" "$binary"
+fi
 codesign "${sign_flags[@]}" "$app/Contents/Frameworks/WebRTC.framework"
 codesign "${sign_flags[@]}" "$app"
 codesign --verify --deep --strict "$app"

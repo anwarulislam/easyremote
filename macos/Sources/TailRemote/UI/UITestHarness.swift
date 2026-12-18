@@ -97,6 +97,13 @@ enum UITestHarness {
 
     private static func runSmoke(_ delegate: AppDelegate) {
         log("[ui-smoke] start")
+        for bits in 0..<32 {
+            let gate = InternetInputGate(granted: bits & 1 != 0, ready: bits & 2 != 0, unlocked: bits & 4 != 0,
+                                         accessible: bits & 8 != 0, secure: bits & 16 != 0)
+            let key = Data([5,0,0,4] + Array("KeyA".utf8))
+            check((gate.decode(key,reliable:true) != nil) == (bits == 15), "internet-input-gate")
+            check(gate.decode(key,reliable:false) == nil, "internet-input-channel")
+        }
         pump(0.03)
 
         guard let ctrl = delegate.mainWindow,
