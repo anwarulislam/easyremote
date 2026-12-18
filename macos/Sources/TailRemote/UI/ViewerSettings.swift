@@ -34,7 +34,7 @@ extension AppDelegate {
             item.target = self
             item.state = checked ? .on : .off
         }
-        option("Automatic (prefer Chrome)", #selector(useAutomaticBrowser), checked: chosenBrowser == nil && !useSystemBrowser)
+        option("Automatic (prefer Chromium browsers)", #selector(useAutomaticBrowser), checked: chosenBrowser == nil && !useSystemBrowser)
         option("System Default", #selector(selectSystemBrowser), checked: useSystemBrowser)
         if let chosenBrowser {
             let name = FileManager.default.displayName(atPath: chosenBrowser.path)
@@ -45,7 +45,7 @@ extension AppDelegate {
         menu.addItem(.separator())
         let browser = viewerBrowser(for: URL(string: "https://example.com")!)
         let id = browser.flatMap { Bundle(url: $0)?.bundleIdentifier }
-        if let id, Self.chromiumAppModeBundleIDs.contains(id) {
+        if let id, Self.isRecognizedChromiumAppModeBundleID(id) {
             option("Browser Tab", #selector(openInTab), checked: !useAppMode)
             option("Standalone Window", #selector(openInWindow), checked: useAppMode)
         } else {

@@ -49,7 +49,7 @@ jobs:
       - name: Build the ad hoc signed app and installer
         env:
           SIGN_IDENTITY: '-'
-        run: ./macos/release.sh
+        run: ./macos/package-fork.sh
 
       - name: Verify the packaged app and disk image
         run: |
