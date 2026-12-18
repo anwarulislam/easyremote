@@ -29,6 +29,9 @@ jobs:
         working-directory: signaling
       - run: |
           ./tailrtc/scripts/build_mbedtls_min.sh
+          cmake -S tailrtc -B "$RUNNER_TEMP/tailrtc"
+          cmake --build "$RUNNER_TEMP/tailrtc" -j 3
+          ctest --test-dir "$RUNNER_TEMP/tailrtc" --output-on-failure
           swiftc macos/Sources/TailRemote/Platform/ViewerShortcuts.swift tests/ViewerShortcutTests.swift -o "$RUNNER_TEMP/shortcut-tests"
           "$RUNNER_TEMP/shortcut-tests"
           swift test --package-path macos --filter HostHTTPServerTests

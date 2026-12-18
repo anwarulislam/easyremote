@@ -78,6 +78,19 @@ int main(void)
     CHECK(strstr(answer, "a=extmap:5 http://www.webrtc.org/experiments/rtp-hdrext/playout-delay\r\n") != NULL);
     CHECK(strstr(answer, "a=candidate:1 1 udp ") != NULL);
     CHECK(strstr(answer, " 127.0.0.1 40123 typ host") != NULL);
+    CHECK(strstr(answer, "typ srflx") == NULL);
+    tailrtc_discovery_t discovery[2] = {0};
+    ap.discovery = discovery;
+    discovery[0].mapped = (tailrtc_sdp_candidate_t){"192.0.2.1", 42555, 2};
+    discovery[1].mapped = (tailrtc_sdp_candidate_t){"2001:db8::3", 42556, 2};
+    CHECK(tailrtc_sdp_generate_answer(&ap, answer, sizeof(answer)) == 0);
+    CHECK(strstr(answer, "192.0.2.1 42555 typ srflx raddr 0.0.0.0 rport 0") != NULL);
+    CHECK(strstr(answer, "2001:db8::3 42556 typ srflx raddr :: rport 0") != NULL);
+    discovery[0].mapped = (tailrtc_sdp_candidate_t){"127.0.0.1", 40123, 2};
+    CHECK(tailrtc_sdp_generate_answer(&ap, answer, sizeof(answer)) == 0);
+    CHECK(strstr(answer, "127.0.0.1 40123 typ srflx") == NULL);
+    ap.discovery = NULL;
+    CHECK(tailrtc_sdp_generate_answer(&ap, answer, sizeof(answer)) == 0);
     CHECK(strstr(answer, "m=application 0 UDP/DTLS/SCTP webrtc-datachannel\r\n") != NULL);
 
     /* Adversarial 1: NULL / empty inputs */

@@ -207,6 +207,10 @@ static void parse_candidate_line(const char *val, tailrtc_sdp_offer_t *out)
     tailrtc_sdp_candidate_t *c = &out->candidates[out->candidate_count++];
     copy_str(c->ip, sizeof(c->ip), ip, strlen(ip));
     c->port = (uint16_t)port;
+    c->type = !str_eq_ci(typ_kw, "typ") ? 0 :
+              str_eq_ci(cand_type, "host") ? 1 :
+              str_eq_ci(cand_type, "srflx") ? 2 :
+              str_eq_ci(cand_type, "prflx") ? 3 : 0;
 }
 
 static int mid_in_bundle(const char *mid, const char bundle_mids[][32], size_t count)

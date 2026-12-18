@@ -108,7 +108,14 @@ static void on_dc_msg_cb(void *ctx, uint16_t stream_id, uint32_t ppid,
     }
 }
 
-static void sctp_ep_init(sctp_ep_t *ep, int is_client)
+static void on_internet_message(void *ctx, int pointer, int binary, const uint8_t *data, size_t len)
+{
+    endpoint_ctx_t *ep = ctx;
+    CHECK(len == 1 && data && data[0] == (pointer * 2 + binary));
+    ep->msg_count++;
+}
+
+static void init_endpoint(sctp_ep_t *ep, int is_client, int internet)
 {
     ep->wire = (wire_queue_t *)calloc(1, sizeof(*ep->wire));
     ep->ctx = (endpoint_ctx_t *)calloc(1, sizeof(*ep->ctx));
@@ -125,8 +132,16 @@ static void sctp_ep_init(sctp_ep_t *ep, int is_client)
     cfg.on_dc_open = on_dc_open_cb;
     cfg.on_dc_message = on_dc_msg_cb;
 
+    cfg.internet = internet;
+    cfg.internet_ctx = ep->ctx;
+    cfg.on_internet_message = on_internet_message;
     ep->sctp = tailrtc_sctp_create(&cfg);
     CHECK(ep->sctp != NULL);
+}
+
+static void sctp_ep_init(sctp_ep_t *ep, int is_client)
+{
+    init_endpoint(ep, is_client, 0);
 }
 
 static void sctp_ep_destroy(sctp_ep_t *ep)
@@ -1073,8 +1088,46 @@ static void test_pr_sctp_ooo_and_forward_tsn_edge_cases(void)
     }
 }
 
+static void test_internet_channels(void)
+{
+    sctp_ep_t cli, srv;
+    sctp_ep_init(&cli, 1);
+    init_endpoint(&srv, 0, 1);
+    uint64_t now = 10000;
+    tailrtc_sctp_start(cli.sctp, now);
+    pump_wires(cli.sctp, cli.wire, srv.sctp, srv.wire, &now, 10);
+    uint8_t open[19] = {3, 0x81};
+    open[9] = 7;
+    memcpy(open+12, "pointer", 7);
+    CHECK(tailrtc_sctp_send_message(cli.sctp, 2, 50, open, sizeof(open), now) == 0);
+    pump_wires(cli.sctp, cli.wire, srv.sctp, srv.wire, &now, 10);
+    CHECK(srv.ctx->dc_open_count == 1 && !tailrtc_sctp_is_dc_open(srv.sctp));
+    memcpy(open+12, "control", 7);
+    /* Invalid delivery policy, reusing pointer's stream and duplicating control. */
+    CHECK(tailrtc_sctp_send_message(cli.sctp, 4, 50, open, sizeof(open), now) == 0);
+    open[1] = 0;
+    CHECK(tailrtc_sctp_send_message(cli.sctp, 2, 50, open, sizeof(open), now) == 0);
+    CHECK(tailrtc_sctp_send_message(cli.sctp, 0, 50, open, sizeof(open), now) == 0);
+    CHECK(tailrtc_sctp_send_message(cli.sctp, 6, 50, open, sizeof(open), now) == 0);
+    pump_wires(cli.sctp, cli.wire, srv.sctp, srv.wire, &now, 10);
+    CHECK(srv.ctx->dc_open_count == 2 && tailrtc_sctp_is_dc_open(srv.sctp));
+    CHECK(srv.ctx->dc_stream_id == 0);
+    const uint8_t text = 0, input = 1, motion = 3, forbidden = 4;
+    CHECK(tailrtc_sctp_send_message(cli.sctp, 2, 51, &forbidden, 1, now) == 0);
+    CHECK(tailrtc_sctp_send_message(cli.sctp, 4, 53, &forbidden, 1, now) == 0);
+    CHECK(tailrtc_sctp_send_message(cli.sctp, 6, 51, &forbidden, 1, now) == 0);
+    CHECK(tailrtc_sctp_send_message(cli.sctp, 0, 51, &text, 1, now) == 0);
+    CHECK(tailrtc_sctp_send_message(cli.sctp, 0, 53, &input, 1, now) == 0);
+    CHECK(tailrtc_sctp_send_message(cli.sctp, 2, 53, &motion, 1, now) == 0);
+    pump_wires(cli.sctp, cli.wire, srv.sctp, srv.wire, &now, 20);
+    CHECK(srv.ctx->msg_count == 3);
+    sctp_ep_destroy(&cli);
+    sctp_ep_destroy(&srv);
+}
+
 int main(void)
 {
+    test_internet_channels();
     test_crc32c();
 
     sctp_ep_t cli, srv;

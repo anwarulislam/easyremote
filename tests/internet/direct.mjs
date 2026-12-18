@@ -7,6 +7,8 @@ import {strict as assert} from 'node:assert'
 import {createInterface} from 'node:readline'
 import {setTimeout as delay} from 'node:timers/promises'
 
+const network=process.env.EASYREMOTE_TEST_NAT?await (await import('./nat.mjs')).testNetwork():null
+const mappedOnly=network||!!process.env.EASYREMOTE_TEST_MAPPED
 const blocked=!!process.env.EASYREMOTE_TEST_BLOCKED
 const useFirefox=process.env.EASYREMOTE_BROWSER==='firefox'
 const home=resolve('.build/firefox-test')
@@ -16,8 +18,8 @@ if(useFirefox){
     mkdirSync(resolve(home,folder),{recursive:true})
 }
 const origin=process.argv[2]||'http://127.0.0.1:5173'
-const bin=execFileSync('swift',['build','--package-path','macos','--show-bin-path'],{encoding:'utf8'}).trim()+'/EasyRemote'
-const host=spawn(bin,['--test-pattern',origin])
+const bin=process.env.EASYREMOTE_TEST_BIN||execFileSync('swift',['build','--package-path','macos','--show-bin-path'],{encoding:'utf8'}).trim()+'/EasyRemote'
+const host=spawn(bin,['--test-pattern',origin],network?{env:{...process.env,EASYREMOTE_TEST_STUN_PORT:String(network.port)}}:{})
 let id,request,prompts=0,onlineCount=0
 createInterface({input:host.stdout}).on('line',line=>{
   if(line.startsWith('Online')){id=line.split(' ')[1];onlineCount++}
@@ -33,6 +35,22 @@ try {
     browser=await firefox.launch({headless:true,env})
   }else browser=await chromium.launch({channel:'chrome',headless:true})
   const ctx=await browser.newContext({viewport:{width:1200,height:840}})
+  // Inspect the two real SCTP streams on our isolated generated-pattern peer.
+  await ctx.addInitScript(()=>{
+    const create=RTCPeerConnection.prototype.createDataChannel
+    RTCPeerConnection.prototype.createDataChannel=function(label,options){
+      const channel=create.call(this,label,options)
+      if(label==='control'||label==='pointer'){
+        window.testChannels??={acks:[]}
+        window.testChannels[label]=channel
+        if(label==='control')channel.addEventListener('message',event=>{
+          const message=JSON.parse(event.data)
+          window.testChannels.acks.push(message.type)
+        })
+      }
+      return channel
+    }
+  })
   // Simulate an ICE gatherer with no viable addresses, without modifying the OS network.
   if(blocked)await ctx.addInitScript(()=>{
     window.RTCPeerConnection=class NoCandidates extends RTCPeerConnection{
@@ -42,6 +60,26 @@ try {
       }
     }
   })
+  // Force both peers through their real STUN mappings on a network with
+  // NAT loopback. Discard host candidates only in this test browser.
+  if(mappedOnly)await ctx.addInitScript(url=>{
+    const mapped=sdp=>sdp.replace(/^a=candidate:(?!.* typ srflx ).*\r\n/gm,'')
+    window.RTCPeerConnection=class MappedOnly extends RTCPeerConnection{
+      constructor(config){
+        super(url?{...config,iceServers:[{urls:url}]}:config)
+      }
+      get localDescription(){
+        const d=super.localDescription
+        return d&&{type:d.type,sdp:mapped(d.sdp)}
+      }
+      setRemoteDescription(d){
+        return super.setRemoteDescription({...d,sdp:mapped(d.sdp)})
+      }
+      addIceCandidate(c){
+        return c?.candidate&&!c.candidate.includes(' typ srflx ')?Promise.resolve():super.addIceCandidate(c)
+      }
+    }
+  },network?.viewerURL)
   const page=await ctx.newPage()
   page.on('pageerror',e=>console.log('Page error',e.message))
   page.on('websocket',ws=>{
@@ -54,6 +92,7 @@ try {
       const candidates=m.sdp?[...new Set([...m.sdp.matchAll(/ typ (srflx|relay|prflx|host)/g)].map(match=>match[1]))]:[]
       console.log(direction,m.type,payload.length,'bytes',...candidates)
       assert.ok(!candidates.includes('relay'))
+      if(mappedOnly&&m.sdp)assert.ok(candidates.includes('srflx'),'Missing STUN mapping')
     }
     ws.on('framereceived',({payload})=>frame('received',payload))
     ws.on('framesent',({payload})=>frame('sent',payload))
@@ -109,8 +148,20 @@ try {
     })
     const route=await page.innerText('#direct')
     console.log('video + echo',n,Date.now()-t,'ms',route,await page.getAttribute('#direct','title'))
+    if(mappedOnly){
+      network?.verify()
+      assert.equal(route,'Direct')
+      assert.match(await page.getAttribute('#direct','title'),/srflx|prflx/)
+    }
     if(process.env.EASYREMOTE_EXPECT_LOCAL)assert.equal(route,'Local')
     assert.equal(await page.innerText('#permission'),'View only')
+    await page.waitForFunction(()=>window.testChannels.pointer.readyState==='open',null,{timeout:3000})
+    await page.evaluate(()=>{
+      window.testChannels.control.send(new Uint8Array([5,0,0,4,75,101,121,65]))
+      window.testChannels.pointer.send(new Uint8Array([1,0,1,0,2,0,3,0,0,0]))
+    })
+    await page.waitForFunction(()=>['test.motion','test.key'].every(type=>window.testChannels.acks.includes(type)),null,{timeout:3000})
+    console.log('PASS · control and pointer channel fixtures')
     if(n===1){
       await page.click('#quality')
       await page.waitForFunction(()=>document.querySelector('video').videoWidth===320,null,{timeout:4000})
@@ -143,6 +194,7 @@ try {
   }
   if(!blocked){assert.equal(prompts,2);console.log('PASS · two grants for two direct sessions')}
 }finally{
+  network?.close()
   host.kill()
   await browser?.close()
 }

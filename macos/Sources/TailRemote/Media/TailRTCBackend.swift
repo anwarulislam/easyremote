@@ -47,6 +47,8 @@ final class TailRTCCallbackBox: @unchecked Sendable {
 
 final class TailRTCSession: MediaTransportSession {
     let useSystemAudioCapture: Bool
+    private let internetRoute: LocalRoute?
+    @MainActor var onInternetMessage: ((Data, Bool, Bool) -> Void)?
     @MainActor var hasAudio: Bool = false
 
     @MainActor var onConnected: (() -> Void)?
@@ -148,7 +150,8 @@ final class TailRTCSession: MediaTransportSession {
     var contiguousScratch: [UInt8] = []
 
     @MainActor
-    init(useSystemAudioCapture: Bool = true) throws {
+    init(useSystemAudioCapture: Bool = true, internetRoute: LocalRoute? = nil, preferLAN: Bool = false) throws {
+        self.internetRoute = internetRoute
         self.useSystemAudioCapture = useSystemAudioCapture
         var cfg = tailrtc_config_t()
         let box = TailRTCCallbackBox(session: self)
@@ -221,6 +224,31 @@ final class TailRTCSession: MediaTransportSession {
             Task { @MainActor in
                 defer { session.releaseInboundDCBudget(bytes: len) }
                 session.handleDataChannelMessageFromC(payload)
+            }
+        }
+        if internetRoute != nil {
+            cfg.internet = 1
+            cfg.prefer_lan = preferLAN ? 1 : 0
+            cfg.is_on_link = { context, address in
+                guard let context, let address else { return 0 }
+                let box = Unmanaged<TailRTCCallbackBox>.fromOpaque(context).takeUnretainedValue()
+                return box.session?.internetRoute?.onLink(String(cString: address)) == true ? 1 : 0
+            }
+            cfg.on_internet_message = { context, pointer, binary, bytes, count in
+                guard let context, let bytes else { return }
+                let box = Unmanaged<TailRTCCallbackBox>.fromOpaque(context).takeUnretainedValue()
+                guard let session = box.session else { return }
+                guard count <= 512, session.reserveInboundDCBudget(bytes: count) else {
+                    Task { @MainActor in session.handleDisconnectedFromC() }
+                    return
+                }
+                let data = Data(bytes: bytes, count: count)
+                DispatchQueue.main.async {
+                    defer { session.releaseInboundDCBudget(bytes: count) }
+                    guard !session.closed else { return }
+                    session.noteInboundActivity()
+                    session.onInternetMessage?(data, pointer != 0, binary != 0)
+                }
             }
         }
         cfg.max_bitrate_bps = 25_000_000
@@ -435,6 +463,25 @@ final class TailRTCSession: MediaTransportSession {
             pendingInboundDCItems = max(0, pendingInboundDCItems - 1)
             pendingInboundDCBytes = max(0, pendingInboundDCBytes - cost)
         }
+    }
+
+    @MainActor
+    func gatherInternetCandidates(servers: [String], port: UInt16 = 3478) async throws {
+        guard internetRoute != nil, !negotiationComplete, let rtc else { throw InternetError.invalid }
+        for ip in servers { _ = tailrtc_gather_start(rtc, ip, port) }
+        while !closed && tailrtc_gather_poll(rtc) > 0 {
+            try await Task.sleep(nanoseconds: 25_000_000)
+        }
+        guard !closed else { throw InternetError.invalid }
+    }
+
+    @MainActor
+    func selectedPeer() -> (address: String, kind: String)? {
+        guard let rtc, !closed else { return nil }
+        var address = [CChar](repeating: 0, count: 64)
+        let type = Int(tailrtc_selected_peer(rtc, &address, address.count))
+        guard (1...3).contains(type) else { return nil }
+        return (String(cString: address), ["host", "srflx", "prflx"][type - 1])
     }
 
     private static func callOfferAPI(

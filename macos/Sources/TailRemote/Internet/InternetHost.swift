@@ -37,9 +37,7 @@ final class InternetHost: NSObject {
     private var now: Double { ProcessInfo.processInfo.systemUptime }
     var reserved: Bool { request != nil }
     var link: String { Self.origin + "/connect?id=" + id }
-    #if canImport(WebRTC)
     private var peer: DirectPeer?
-    #endif
 
     func start() {
         DistributedNotificationCenter.default().addObserver(self, selector:#selector(suspend), name: .init("com.apple.screenIsLocked"), object:nil)
@@ -220,7 +218,6 @@ final class InternetHost: NSObject {
         }
         guard request == rid, !sharing else { return }
         if ["access.expired","access.cancel","access.reject","unavailable"].contains(type) { end(); return }
-        #if canImport(WebRTC)
         guard type == "rtc.offer", approved, peer == nil, now < endAt, permitted,
               let sdp = m["sdp"] as? String else { end(); return }
         let current = DirectPeer(request:rid,control:canControl,pattern:pattern,displayID:displayID,connected:{ [weak self] pair in
@@ -251,9 +248,6 @@ final class InternetHost: NSObject {
                 send("rtc.answer",["sdp":answer,"signature":sig])
             } catch { if peer === current { end() } }
         }
-        #else
-        end()
-        #endif
     }
 
     private var permitted: Bool { enabled && (pattern || (Self.unlocked && !privateBusy() && CGPreflightScreenCaptureAccess())) }
@@ -282,9 +276,7 @@ final class InternetHost: NSObject {
         request = nil; approved = false; sharing = false
         timer?.invalidate(); timer = nil
         prompt?.dismiss(); prompt = nil
-        #if canImport(WebRTC)
         peer?.close(); peer = nil
-        #endif
         advertise()
         update(online ? (muted ? "Requests muted" : "Online") : "Offline")
     }

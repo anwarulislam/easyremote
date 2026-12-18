@@ -51,31 +51,60 @@ struct LocalRoute {
         return networks.contains { $0.contains(raw) }
     }
 
-    struct Candidate {
-        let sdp: String
-        let index: Int32
-    }
-    func stage(_ offer: String) -> (first: String, later: [Candidate], localHostsOnly: Bool) {
-        var index: Int32 = -1
-        var pending: [Candidate] = []
-        var local = false
-        var offLinkHost = false
-        let lines = offer.components(separatedBy: "\r\n").filter { line in
-            if line.hasPrefix("m=") { index += 1 }
-            if line == "a=end-of-candidates" { return false }
-            guard line.hasPrefix("a=candidate:") else { return true }
-            let fields = line.split(separator: " ")
-            guard fields.count >= 8, index >= 0 else { return true }
-            let address = String(fields[4]).lowercased()
-            if fields[7] == "host", address.hasSuffix(".local") || onLink(address) {
-                local = true
-                return true
-            }
-            if fields[7] == "host" { offLinkHost = true }
-            pending.append(Candidate(sdp: String(line.dropFirst(2)), index: index))
-            return false
+    // Preserve native IPv6, but do not signal link-local scope IDs, loopback
+    // or virtual interfaces as addresses of the physical LAN.
+    var hostIPs: [String] {
+        var ips = [String]()
+        for network in networks {
+            let bytes = network.address
+            var buffer = [CChar](repeating: 0, count: Int(INET6_ADDRSTRLEN))
+            guard inet_ntop(bytes.count == 4 ? AF_INET : AF_INET6, bytes, &buffer, socklen_t(buffer.count)) != nil else { continue }
+            let ip = String(cString: buffer)
+            guard !ip.hasPrefix("127."), ip != "::1", ip != "::", ip != "0.0.0.0",
+                  !ip.hasPrefix("fe80:"), !ips.contains(ip) else { continue }
+            ips.append(ip)
         }
-        guard local, !pending.isEmpty else { return (offer, [], local && !offLinkHost) }
-        return (lines.joined(separator: "\r\n"), pending, !offLinkHost)
+        return ips.sorted { !$0.contains(":") && $1.contains(":") }
+    }
+
+    func hasLocalCandidate(_ offer: String) -> Bool {
+        offer.components(separatedBy: "\r\n").contains { line in
+            guard line.hasPrefix("a=candidate:") else { return false }
+            let fields = line.split(separator: " ")
+            guard fields.count >= 8, fields[7] == "host", fields[2].lowercased() == "udp" else { return false }
+            let address = String(fields[4]).lowercased()
+            return address.hasSuffix(".local") || onLink(address)
+        }
+    }
+
+    // Resolve only our configured STUN service. No viewer-supplied hostname
+    // is resolved. A slow resolver must not prevent an on-link connection.
+    static func stunServers() async -> [String] {
+        let stream = AsyncStream<[String]> { continuation in
+            DispatchQueue.global().asyncAfter(deadline: .now() + 1.5) { continuation.finish() }
+            DispatchQueue.global().async {
+                defer { continuation.finish() }
+                var head: UnsafeMutablePointer<addrinfo>?
+                var hints = addrinfo()
+                hints.ai_socktype = SOCK_DGRAM
+                hints.ai_family = AF_UNSPEC
+                hints.ai_flags = AI_ADDRCONFIG
+                guard getaddrinfo("stun.cloudflare.com", nil, &hints, &head) == 0 else { return }
+                defer { freeaddrinfo(head) }
+                var next = head
+                var resolved = [Int32: String]()
+                while let item = next?.pointee {
+                    next = item.ai_next
+                    var host = [CChar](repeating: 0, count: Int(NI_MAXHOST))
+                    guard resolved[item.ai_family] == nil,
+                          getnameinfo(item.ai_addr, item.ai_addrlen, &host, socklen_t(host.count),
+                                      nil, 0, NI_NUMERICHOST) == 0 else { continue }
+                    resolved[item.ai_family] = String(cString: host)
+                }
+                continuation.yield(Array(resolved.values))
+            }
+        }
+        for await result in stream { return result }
+        return []
     }
 }

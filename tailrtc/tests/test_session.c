@@ -1161,6 +1161,70 @@ static void run_tailscale_only_rejection_scenario(void)
     tailrtc_sock_close(peer6_sock);
 }
 
+/* The fake service sees the actual media port, including dual-stack IPv4.
+ * A matching public mapping must never amount to an ICE nomination. */
+static void test_discovery(int ipv6)
+{
+    tailrtc_config_t cfg = {0};
+    tailrtc_t *rtc = tailrtc_create(&cfg);
+    CHECK(rtc && tailrtc_gather_start(rtc, "127.0.0.1", 3478) < 0);
+    tailrtc_destroy(rtc);
+    cfg.internet = 1;
+    rtc = tailrtc_create(&cfg);
+    CHECK(rtc != NULL);
+    uint16_t port, other;
+    tailrtc_sock_t server = ipv6 ? make_loopback_udp6_sock(&port) : make_loopback_udp_sock(&port);
+    tailrtc_sock_t different = ipv6 ? make_loopback_udp6_sock(&other) : make_loopback_udp_sock(&other);
+    const char *ip = ipv6 ? "::1" : "127.0.0.1";
+    CHECK(tailrtc_gather_start(rtc, ip, port) == 0);
+    CHECK(tailrtc_gather_start(rtc, ip, port) < 0);
+    CHECK(test_poll_read(server, 500) > 0);
+    uint8_t request[128], response[160];
+    struct sockaddr_storage source;
+    socklen_t len = sizeof(source);
+    CHECK(tailrtc_recvfrom(server, request, sizeof(request), 0, (struct sockaddr *)&source, &len) == 20);
+    CHECK(request[0] == 0 && request[1] == 1);
+    uint16_t media_port = ipv6 ? ((struct sockaddr_in6 *)&source)->sin6_port : ((struct sockaddr_in *)&source)->sin_port;
+    CHECK(ntohs(media_port) == tailrtc_local_port(rtc));
+    int n = tailrtc_stun_build_binding_response(request+8, (struct sockaddr *)&source,
+                                                "test-only", 0, response, sizeof(response));
+    CHECK(n > 32);
+    CHECK(tailrtc_sendto(different, response, n, 0, (struct sockaddr *)&source, len) == n);
+    response[8] ^= 1;
+    CHECK(tailrtc_sendto(server, response, n, 0, (struct sockaddr *)&source, len) == n);
+    response[8] ^= 1;
+    response[n-1] ^= 1;
+    CHECK(tailrtc_sendto(server, response, n, 0, (struct sockaddr *)&source, len) == n);
+    response[n-1] ^= 1;
+    CHECK(tailrtc_sendto(server, response, n-1, 0, (struct sockaddr *)&source, len) == n-1);
+    CHECK(test_poll_read(rtc->sock, 500) > 0);
+    CHECK(tailrtc_gather_poll(rtc) == 1);
+    CHECK(rtc->discovery[ipv6].mapped.port == 0);
+    /* Retransmission keeps the transaction and socket. */
+    rtc->discovery[ipv6].next_send = 0;
+    CHECK(tailrtc_gather_poll(rtc) == 1);
+    CHECK(test_poll_read(server, 500) > 0);
+    uint8_t again[128];
+    CHECK(tailrtc_recvfrom(server, again, sizeof(again), 0, (struct sockaddr *)&source, &len) == 20);
+    CHECK(!memcmp(request, again, 20));
+    CHECK(tailrtc_sendto(server, response, n, 0, (struct sockaddr *)&source, len) == n);
+    /* Older invalid datagrams may still be queued ahead of this reply. */
+    int pending = 1;
+    for (int i = 0; i < 50 && pending; i++) {
+        (void)test_poll_read(rtc->sock, 10);
+        pending = tailrtc_gather_poll(rtc);
+    }
+    CHECK(pending == 0);
+    CHECK(rtc->discovery[ipv6].mapped.port == tailrtc_local_port(rtc));
+    CHECK(!strcmp(rtc->discovery[ipv6].mapped.ip, ip));
+    char peer[64];
+    CHECK(!tailrtc_selected_peer(rtc, peer, sizeof(peer)));
+    CHECK(!atomic_load(&rtc->ice_connected));
+    tailrtc_sock_close(different);
+    tailrtc_sock_close(server);
+    tailrtc_destroy(rtc);
+}
+
 int main(void)
 {
 #if defined(_WIN32)
@@ -1168,6 +1232,9 @@ int main(void)
     CHECK(WSAStartup(MAKEWORD(2, 2), &wsa) == 0);
 #endif
     CHECK(tailrtc_srtp_global_init() == 0);
+
+    test_discovery(0);
+    test_discovery(1);
 
     /* Scenario 1: Normal teardown after peer DTLS close_notify + PLI + oversized DTLS guard */
     run_session_scenario(0);

@@ -27,6 +27,13 @@ typedef struct tailrtc_config_s {
     uint32_t min_bitrate_bps;
     uint16_t mtu;
     int tailscale_only; /* 0 = allow any peer (direct/loopback), 1 = Tailscale CGNAT/ULA only */
+    /* Opt in only for an approved Internet session. The private transport
+       never contacts a discovery service or changes its channel policy. */
+    int internet;
+    int prefer_lan;
+    int (*is_on_link)(void *user_data, const char *address);
+    void (*on_internet_message)(void *user_data, int pointer, int binary,
+                                const uint8_t *data, size_t len);
 } tailrtc_config_t;
 
 typedef struct tailrtc_video_frame_s {
@@ -90,6 +97,16 @@ tailrtc_t *tailrtc_create(const tailrtc_config_t *config);
  * Safe to call with NULL.
  */
 void tailrtc_destroy(tailrtc_t *rtc);
+
+/* Nonblocking STUN discovery on the bound media socket. Call on the owning
+   thread before handle_offer. Start once per address family. Poll returns
+   the number of pending discoveries. A timeout still permits host ICE. */
+int tailrtc_gather_start(tailrtc_t *rtc, const char *server_ip, uint16_t port);
+int tailrtc_gather_poll(tailrtc_t *rtc);
+
+/* Reports the authenticated nominated remote endpoint only after DTLS.
+   Returns 1 for host, 2 for srflx, 3 for prflx, 0 for no live direct pair. */
+int tailrtc_selected_peer(tailrtc_t *rtc, char *ip, size_t capacity);
 
 /*
  * Sets the preferred video codec ("H265", "HEVC", "H264", or NULL for default H264)

@@ -34,7 +34,11 @@ tailrtc/
 └── tests/                   # 8 standalone C11 unit & adversarial tests (ASan + UBSan + Release)
 ```
 
-## Release Benchmark vs. `WebRTC M158`
+## EasyRemote Internet mode
+
+The Mac enables Internet mode only after explicit approval. The host collects server-reflexive addresses from STUN on its bound dual-stack media socket before answering. The browser is the controlling ICE peer. TailRTC uses authenticated nomination and checks the peer certificate against the session fingerprint. Internet mode has separate ordered control and unordered pointer streams. Private mode keeps its original channel labels. See the [current validation record](../docs/VALIDATION.md) and [test commands](../docs/DEVELOPMENT.md).
+
+## Historical upstream release benchmark vs. `WebRTC M158`
 
 Measured on Apple M3 Pro (`swift test -c release`), running high-entropy desktop workloads (`4K60`, `1440p120` HEVC, and impaired `1440p60` H.264) from both Google `libwebrtc M158` and `TailRTC` into the same black-box `libwebrtc M158` receiver through a seeded local UDP network-impairment proxy:
 

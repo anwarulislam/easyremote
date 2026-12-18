@@ -61,7 +61,17 @@ typedef enum {
 typedef struct tailrtc_sdp_candidate_s {
     char ip[64];
     uint16_t port;
+    int type;
 } tailrtc_sdp_candidate_t;
+
+typedef struct {
+    struct sockaddr_storage server;
+    socklen_t length;
+    uint8_t request[20];
+    uint64_t next_send;
+    unsigned attempts;
+    tailrtc_sdp_candidate_t mapped;
+} tailrtc_discovery_t;
 
 typedef enum {
     TAILRTC_DIR_SENDRECV = 0,
@@ -144,6 +154,7 @@ typedef struct tailrtc_sdp_answer_params_s {
     uint16_t local_port;
     const char *const *host_ips;
     size_t host_ip_count;
+    const tailrtc_discovery_t *discovery;
 } tailrtc_sdp_answer_params_t;
 
 int tailrtc_sdp_parse_offer(const char *sdp, tailrtc_sdp_offer_t *out);
@@ -397,6 +408,9 @@ typedef struct tailrtc_sctp_config_s {
     tailrtc_sctp_send_cb_t send_cb;
     tailrtc_sctp_dc_open_cb_t on_dc_open;
     tailrtc_sctp_dc_msg_cb_t on_dc_message;
+    int internet;
+    void *internet_ctx;
+    void (*on_internet_message)(void *, int, int, const uint8_t *, size_t);
 } tailrtc_sctp_config_t;
 
 uint32_t tailrtc_crc32c(const uint8_t *data, size_t len);
@@ -468,6 +482,14 @@ struct tailrtc_s {
     uint32_t audio_ssrc;
     uint32_t sdp_version;
 
+    tailrtc_discovery_t discovery[2];
+    uint64_t prefer_lan_until;
+    size_t next_check;
+    int on_link[TAILRTC_MAX_CANDIDATES];
+    int remote_type[TAILRTC_MAX_CANDIDATES];
+    /* Protected by stats_lock, separate from the I/O thread's live peer. */
+    char selected_ip[64];
+    int selected_type;
     tailrtc_stun_tx_t stun_txs[TAILRTC_STUN_TX_RING];
     size_t stun_tx_count;
     size_t stun_tx_next;

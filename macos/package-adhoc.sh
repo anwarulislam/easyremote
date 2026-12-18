@@ -18,7 +18,7 @@ staging=$(mktemp -d "$PWD/.build/installer.XXXXXX")
 trap 'rm -r -- "$staging"' EXIT
 ditto "$app" "$staging/EasyRemote.app"
 ln -s /Applications "$staging/Applications"
-hdiutil create -ov -volname EasyRemote -srcfolder "$staging" -fs HFS+ -format UDZO "dist/$base.dmg"
+hdiutil create -ov -volname EasyRemote -srcfolder "$staging" -fs HFS+ -fsargs "-c c=64,a=16,e=16" -layout NONE -format ULMO "dist/$base.dmg"
 hdiutil verify "dist/$base.dmg"
 ditto -c -k --norsrc --noextattr --keepParent "$app" "dist/$base.zip"
 COPYFILE_DISABLE=1 tar -C .build -cJf "dist/$base.tar.xz" EasyRemote.app

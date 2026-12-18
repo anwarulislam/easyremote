@@ -287,7 +287,22 @@ static void sctp_dispatch_message(tailrtc_sctp_t *sctp,
                 memcpy(label, data + 12u, copy_n);
                 label[copy_n] = '\0';
 
-                if (strcmp(label, "mouse") != 0) {
+                if (sctp->cfg.internet) {
+                    /* RFC 8832. Bind the role to the stream once, even when
+                       pointer opens before control. Never infer it from bytes. */
+                    int control_open = atomic_load(&sctp->dc_open_atomic);
+                    if (stream_id >= SCTP_MAX_STREAMS || label_len != 7 || proto_len ||
+                        len != 19 || sctp_rd_be32(data + 4) != 0 ||
+                        (control_open && atomic_load(&sctp->dc_stream_id_atomic) == stream_id) ||
+                        (sctp->pointer_open && sctp->pointer_stream == stream_id)) return;
+                    if (!control_open && data[1] == 0 && !memcmp(label, "control", 7)) {
+                        atomic_store(&sctp->dc_stream_id_atomic, stream_id);
+                        atomic_store(&sctp->dc_open_atomic, 1);
+                    } else if (!sctp->pointer_open && data[1] == 0x81 && !memcmp(label, "pointer", 7)) {
+                        sctp->pointer_stream = stream_id;
+                        sctp->pointer_open = 1;
+                    } else return;
+                } else if (strcmp(label, "mouse") != 0) {
                     if (!atomic_load_explicit(&sctp->dc_open_atomic, memory_order_acquire) ||
                         strcmp(label, "input") == 0) {
                         atomic_store_explicit(&sctp->dc_stream_id_atomic, stream_id, memory_order_release);
@@ -302,7 +317,7 @@ static void sctp_dispatch_message(tailrtc_sctp_t *sctp,
                     sctp->cfg.on_dc_open(sctp->cfg.cb_ctx, stream_id, label);
                 }
             }
-        } else if (len >= 1u && data[0] == DCEP_TYPE_ACK) {
+        } else if (!sctp->cfg.internet && len >= 1u && data[0] == DCEP_TYPE_ACK) {
             if (!atomic_load_explicit(&sctp->dc_open_atomic, memory_order_acquire)) {
                 atomic_store_explicit(&sctp->dc_stream_id_atomic, stream_id, memory_order_release);
             }
@@ -311,6 +326,16 @@ static void sctp_dispatch_message(tailrtc_sctp_t *sctp,
         return;
     }
 
+    if (sctp->cfg.internet) {
+        int pointer = sctp->pointer_open && stream_id == sctp->pointer_stream;
+        int control = atomic_load(&sctp->dc_open_atomic) && stream_id == atomic_load(&sctp->dc_stream_id_atomic);
+        int binary = ppid == SCTP_PPID_BINARY;
+        if (sctp->cfg.on_internet_message && ((pointer && binary) ||
+            (control && (binary || ppid == SCTP_PPID_STRING)))) {
+            sctp->cfg.on_internet_message(sctp->cfg.internet_ctx, pointer, binary, data, len);
+        }
+        return;
+    }
     if (ppid == SCTP_PPID_STRING || ppid == SCTP_PPID_BINARY) {
         if (sctp->cfg.on_dc_message) {
             sctp->cfg.on_dc_message(sctp->cfg.cb_ctx, stream_id, ppid, data, len);

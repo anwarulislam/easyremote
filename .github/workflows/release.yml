@@ -38,6 +38,9 @@ jobs:
           python3 tests/web_smoke.py
           python3 tests/macos/test_release_contract.py
           ./tailrtc/scripts/build_mbedtls_min.sh
+          cmake -S tailrtc -B "$RUNNER_TEMP/tailrtc"
+          cmake --build "$RUNNER_TEMP/tailrtc" -j 3
+          ctest --test-dir "$RUNNER_TEMP/tailrtc" --output-on-failure
           swift test --package-path macos --filter HostHTTPServerTests
       - name: Choose signing mode
         id: mode
@@ -97,11 +100,25 @@ jobs:
         run: |
           cd macos/dist
           base="EasyRemote-${GITHUB_REF_NAME#v}-arm64"
+          for package in "$base.dmg" "$base.zip" "$base.tar.xz"; do
+            bytes=$(stat -f %z "$package")
+            echo "$package ($bytes bytes)"
+            if (( bytes <= 0 || bytes >= 1000000 )); then
+              echo "::error::Mac downloads must each be smaller than 1,000,000 bytes."
+              exit 1
+            fi
+          done
           shasum -a 256 "$base.dmg" "$base.zip" "$base.tar.xz" > SHA256SUMS
           shasum -a 256 -c SHA256SUMS
           ditto -x -k "$base.zip" "$RUNNER_TEMP/verify"
           app="$RUNNER_TEMP/verify/EasyRemote.app"
           codesign --verify --deep --strict "$app"
+          test ! -d "$app/Contents/Frameworks/WebRTC.framework"
+          otool -L "$app/Contents/MacOS/EasyRemote" > "$RUNNER_TEMP/links.txt"
+          if grep -qi 'WebRTC.framework' "$RUNNER_TEMP/links.txt"; then
+            echo "::error::Unexpected WebRTC dependency"
+            exit 1
+          fi
           [[ "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$app/Contents/Info.plist")" == "${GITHUB_REF_NAME#v}" ]]
       - uses: actions/upload-artifact@v4
         with:
@@ -137,6 +154,8 @@ jobs:
           $signing
 
           Download **$base.dmg** and drag EasyRemote into Applications. ZIP and tar.xz archives and SHA-256 checksums are also included.
+
+          TailRTC handles Internet, LAN and Tailscale sessions using the built-in Mac video encoder. The Mac packages each fit under 1 MB.
 
           Open [the viewer](https://remote.anwar.bd), enter the Mac ID and select **Connect**. Approve once on the Mac. Clear the control checkbox for view-only access. The connection checks for a local route before using direct Internet access.
 

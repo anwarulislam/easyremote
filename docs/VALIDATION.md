@@ -1,4 +1,4 @@
-# Preview validation and transport decision
+# EasyRemote validation and transport decision
 
 ## Actual paths
 
@@ -10,9 +10,17 @@ Mac  <================== direct WebRTC, DTLS/SRTP and SCTP =====================
 
 The site is static. The Worker checks Origin and limits upgrades. One enrolled host socket and a single pending viewer exchange JSON setup frames. The browser creates its offer locally before asking and sets it locally only after approval. The host and browser gather complete descriptions for one exchange. The signed answer covers request, viewer identity, grant and SDP. A successful selected pair and direct ready exchange precede capture. The broker drops the viewer socket on completion. The host keeps availability separate from media. See [wire contract](../shared/protocol/v1.md).
 
-TailRTC advertises host candidates in tailrtc/src/sdp_answer.c. Its STUN handling serves private-network connectivity checks. For Internet mode the preview uses the pinned full WebRTC M158 framework, native H.264 encoder factory and ScreenCaptureKit. Both endpoints gathered host and server-reflexive addresses in tests. Keeping TailRTC for LAN and Tailscale avoids changing the private protocol or implementing full ICE in C. Costs include a larger app and a second media adapter. CPU, hardware encoder selection, battery use and cross-NAT reliability still require measurement.
+## EasyRemote 1.0.1
 
-## Local record · 2026-12-18
+Internet, LAN and Tailscale use the same TailRTC and VideoToolbox implementation. The browser provides its own WebRTC stack. Internet sharing enables additional checks only after approval. The host asks Cloudflare STUN for an IPv4 or IPv6 mapping on its bound UDP socket. It checks the source, response framing, transaction ID and any fingerprint before adding a server-reflexive candidate. Discovery cannot authorize a peer. The controlling browser must nominate a route using authenticated ICE and present the DTLS identity agreed at approval. Local candidates get a head start. Private sessions do not invoke this discovery service.
+
+The original 1.0.0 DMG was 8,422,834 bytes. A clean local 1.0.1 build produced a roughly 665 KB DMG. Release CI checks each Mac archive and rejects a bundled or linked WebRTC framework. The installed bundle is about 1.9 MB. Download sizes vary by compiler and signature.
+
+The C suites passed normally and with AddressSanitizer and UndefinedBehaviorSanitizer. They include IPv4 and IPv6 STUN discovery, incorrect transaction and sender rejection, retransmission, candidate emission, protected channel roles, private SCTP, audio, DTLS, SRTP, pacing and feedback. Session and channel tests passed 20 repeated runs. Browser tests exercised generated video, control and pointer test frames, HD/SD switching, reconnect with fresh approval, signaling loss and failure with no candidates. The Mac UI smoke test and 240-step fuzzer passed.
+
+A same-router test restricted to real public mappings timed out. An independent UDP check also received no packets through the router's own external mappings. A separate test with two local address translators completed twice in Chrome and Firefox with host candidates excluded. This verifies mapped paths in a controlled network. It does not establish coverage for independent providers, mobile carriers or every NAT type. The earlier Google receiver benchmark and physical checks are separate from these results.
+
+## Original preview record · 2026-12-18
 
 Commands are in [the development guide](DEVELOPMENT.md). The starting point was anwarulislam/tailremote at 33eebd2. Local environment was Apple Silicon, command-line Swift 6.4.2, Python 3.9, CMake 3.31.10, Node 24 and Chrome.
 

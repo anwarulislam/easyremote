@@ -110,6 +110,26 @@ static int set_active_peer(tailrtc_t *rtc, const struct sockaddr_storage *peer, 
     rtc->remote_addr = *peer;
     rtc->remote_addr_len = peer_len;
     rtc->has_remote_addr = 1;
+    if (rtc->config.internet) {
+        const struct sockaddr_in6 *v6 = (const struct sockaddr_in6 *)peer;
+        const void *address;
+        int family = peer->ss_family;
+        if (family == AF_INET) address = &((const struct sockaddr_in *)peer)->sin_addr;
+        else if (IN6_IS_ADDR_V4MAPPED(&v6->sin6_addr)) {
+            address = v6->sin6_addr.s6_addr + 12;
+            family = AF_INET;
+        } else address = &v6->sin6_addr;
+        int type = 3; /* An authenticated, previously unknown peer-reflexive address. */
+        for (size_t i = 0; i < rtc->remote_candidate_count; i++) {
+            if (sockaddr_eq_storage(peer, &rtc->remote_candidates[i])) {
+                type = rtc->remote_type[i];
+                break;
+            }
+        }
+        tailrtc_mutex_lock(&rtc->stats_lock);
+        rtc->selected_type = inet_ntop(family, address, rtc->selected_ip, sizeof(rtc->selected_ip)) ? type : 0;
+        tailrtc_mutex_unlock(&rtc->stats_lock);
+    }
     if (peer_changed && !atomic_load_explicit(&rtc->dtls_connected, memory_order_acquire)) {
         tailrtc_mutex_lock(&rtc->stats_lock);
         rtc->rtt_ms = 0.0;
@@ -117,6 +137,19 @@ static int set_active_peer(tailrtc_t *rtc, const struct sockaddr_storage *peer, 
         rtc->io_rtt_ms = 0.0;
     }
     return 0;
+}
+
+int tailrtc_selected_peer(tailrtc_t *rtc, char *ip, size_t capacity)
+{
+    if (!rtc || !rtc->config.internet || !ip || !atomic_load(&rtc->ice_connected) ||
+        !atomic_load(&rtc->dtls_connected) || !atomic_load(&rtc->connected) ||
+        atomic_load(&rtc->stop_flag)) return 0;
+    tailrtc_mutex_lock(&rtc->stats_lock);
+    size_t len = strlen(rtc->selected_ip);
+    int type = len < capacity ? rtc->selected_type : 0;
+    if (type) memcpy(ip, rtc->selected_ip, len + 1);
+    tailrtc_mutex_unlock(&rtc->stats_lock);
+    return type;
 }
 
 static int set_pending_peer(tailrtc_t *rtc, const struct sockaddr_storage *peer, socklen_t peer_len)
@@ -357,8 +390,18 @@ static void send_outbound_stun_checks(tailrtc_t *rtc)
         return;
     }
 
-    for (size_t i = 0; i < rtc->remote_candidate_count; i++) {
+    /* Pace public checks at one destination per tick. Continue to answer
+       incoming peer-reflexive checks while mDNS host addresses are hidden. */
+    int prefer_lan = rtc->prefer_lan_until && tailrtc_now_ms() < rtc->prefer_lan_until;
+    for (size_t n = 0; n < rtc->remote_candidate_count; n++) {
+        size_t i = n;
+        if (rtc->config.internet) {
+            i = rtc->next_check;
+            rtc->next_check = (i + 1) % rtc->remote_candidate_count;
+            if (prefer_lan && !rtc->on_link[i]) continue;
+        }
         send_stun_check_to(rtc, &rtc->remote_candidates[i], rtc->remote_candidate_lens[i]);
+        if (rtc->config.internet) break;
     }
 }
 
@@ -519,7 +562,11 @@ static void *io_thread_main(void *arg)
                                 rtc->has_pending_remote_addr = 0;
                             }
                         } else if (is_req) {
-                            if (!rtc->has_remote_addr) {
+                            /* Browser controls ICE. Answer checks immediately but
+                               wait for authenticated nomination before selecting. */
+                            if (rtc->config.internet && !use_cand && !rtc->has_remote_addr) {
+                                send_stun_check_to(rtc, &from, from_len);
+                            } else if (!rtc->has_remote_addr) {
                                 if (set_active_peer(rtc, &from, from_len) == 0) {
                                     rtc->remote_nominated = use_cand ? 1 : 0;
                                     rtc->has_pending_remote_addr = 0;
@@ -552,7 +599,7 @@ static void *io_thread_main(void *arg)
                                 }
                             }
                         } else if (is_resp) {
-                            if (!rtc->has_remote_addr) {
+                            if (!rtc->has_remote_addr && !rtc->config.internet) {
                                 if (set_active_peer(rtc, &from, from_len) == 0) {
                                     rtc->has_pending_remote_addr = 0;
                                     rtc->last_consent_ms = tailrtc_now_ms();

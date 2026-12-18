@@ -72,9 +72,9 @@ products=$(swift build -c "$configuration" --arch "$arch" --show-bin-path)
 app="$PWD/.build/EasyRemote.app"
 
 rm -rf "$app/Contents/Frameworks"
+rm -f "$app/Contents/Resources/WebRTC-LICENSE"
 mkdir -p "$app/Contents/"{MacOS,Resources,Library/LaunchDaemons}
 cp ../LICENSE ../THIRD_PARTY_LICENSES.md "$app/Contents/Resources/"
-cp .build/artifacts/webrtc/WebRTC/WebRTC.xcframework/LICENSE "$app/Contents/Resources/WebRTC-LICENSE"
 cp Packaging/Info.plist "$app/Contents/Info.plist"
 rm -f "$app/Contents/Resources/Assets.car"
 cp Packaging/EasyRemote.icns "$app/Contents/Resources/"
@@ -122,18 +122,6 @@ elif [[ "$identity" == "Developer ID Application:"* ]]; then
 else
     sign_flags+=(--timestamp=none)
 fi
-framework="$products/WebRTC.framework"
-if [[ ! -d "$framework" ]]; then
-    framework=".build/artifacts/webrtc/WebRTC/WebRTC.xcframework/macos-x86_64_arm64/WebRTC.framework"
-fi
-mkdir -p "$app/Contents/Frameworks"
-ditto --arch arm64 "$framework" "$app/Contents/Frameworks/WebRTC.framework"
-binary="$app/Contents/Frameworks/WebRTC.framework/Versions/A/WebRTC"
-if [[ $(lipo -archs "$binary") != "arm64" ]]; then
-    lipo "$binary" -thin arm64 -output "$binary.arm64"
-    mv "$binary.arm64" "$binary"
-fi
-codesign "${sign_flags[@]}" "$app/Contents/Frameworks/WebRTC.framework"
 codesign "${sign_flags[@]}" "$app"
 codesign --verify --deep --strict "$app"
 # Finder tracks the bundle's modification time when refreshing its icon.

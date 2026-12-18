@@ -637,3 +637,99 @@ int tailrtc_stun_build_binding_request(const char *remote_ufrag,
 
     return (int)total;
 }
+
+/* Public discovery shares the exact socket that will carry ICE, DTLS and
+ * SRTP. Discovery packets can supply a candidate, never select a peer.
+ * After handle_offer the I/O thread owns this socket exclusively. */
+static int decode_discovery(tailrtc_discovery_t *d, const uint8_t *packet, size_t len)
+{
+    if (len < 20 || rd_be16(packet) != STUN_METHOD_BINDING_RESPONSE ||
+        rd_be16(packet + 2) != len - 20 || memcmp(packet + 4, d->request + 4, 16)) return 0;
+    tailrtc_sdp_candidate_t candidate = {0};
+    for (size_t offset = 20; offset < len;) {
+        if (len - offset < 4) return 0;
+        uint16_t kind = rd_be16(packet + offset);
+        size_t size = rd_be16(packet + offset + 2);
+        size_t padded = (size + 3u) & ~(size_t)3;
+        if (padded > len - offset - 4) return 0;
+        const uint8_t *value = packet + offset + 4;
+        if (kind == STUN_ATTR_XOR_MAPPED_ADDRESS) {
+            if (candidate.port || size < 4 || value[0] != 0) return 0;
+            int family = value[1] == 1 ? AF_INET : AF_INET6;
+            size_t bytes = family == AF_INET ? 4 : 16;
+            if (value[1] < 1 || value[1] > 2 || size != 4 + bytes) return 0;
+            uint8_t ip[16];
+            for (size_t i = 0; i < bytes; i++) ip[i] = value[4+i] ^ packet[4+i];
+            candidate.port = rd_be16(value + 2) ^ (STUN_MAGIC_COOKIE >> 16);
+            candidate.type = 2;
+            if (!candidate.port || !inet_ntop(family, ip, candidate.ip, sizeof(candidate.ip))) return 0;
+        } else if (kind == STUN_ATTR_FINGERPRINT &&
+                   (size != 4 || offset + 8 != len || !verify_stun_fingerprint(packet, offset, offset + 4))) {
+            return 0;
+        }
+        offset += 4 + padded;
+    }
+    if (!candidate.port) return 0;
+    d->mapped = candidate;
+    d->length = 0;
+    return 1;
+}
+
+static void send_discovery(tailrtc_t *rtc, tailrtc_discovery_t *d)
+{
+    d->next_send = tailrtc_now_ms() + (300u << d->attempts++);
+    if (tailrtc_sendto(rtc->sock, d->request, sizeof(d->request), 0,
+                       (struct sockaddr *)&d->server, d->length) < 0) d->length = 0;
+}
+
+int tailrtc_gather_start(tailrtc_t *rtc, const char *server_ip, uint16_t port)
+{
+    if (!rtc || !rtc->config.internet || rtc->has_offer || atomic_load(&rtc->tailscale_only) ||
+        !server_ip || !port) return -1;
+    struct sockaddr_storage address = {0};
+    struct sockaddr_in *v4 = (struct sockaddr_in *)&address;
+    struct sockaddr_in6 *v6 = (struct sockaddr_in6 *)&address;
+    if (inet_pton(AF_INET, server_ip, &v4->sin_addr) == 1) {
+        v4->sin_family = AF_INET;
+        v4->sin_port = htons(port);
+    } else if (inet_pton(AF_INET6, server_ip, &v6->sin6_addr) == 1) {
+        v6->sin6_family = AF_INET6;
+        v6->sin6_port = htons(port);
+    } else return -1;
+    tailrtc_discovery_t *d = &rtc->discovery[address.ss_family == AF_INET6];
+    if (d->attempts || tailrtc_random_bytes(d->request + 8, 12) != 0 ||
+        tailrtc_normalize_peer_addr(rtc, &address, &d->server, &d->length) != 0) return -1;
+    wr_be16(d->request, STUN_METHOD_BINDING_REQUEST);
+    wr_be32(d->request + 4, STUN_MAGIC_COOKIE);
+    send_discovery(rtc, d);
+    return d->length ? 0 : -1;
+}
+
+int tailrtc_gather_poll(tailrtc_t *rtc)
+{
+    if (!rtc || !rtc->config.internet || rtc->has_offer) return -1;
+    for (int n = 0; n < 16; n++) {
+        uint8_t packet[1500];
+        struct sockaddr_storage peer;
+        socklen_t length = sizeof(peer);
+        ssize_t bytes = tailrtc_recvfrom(rtc->sock, packet, sizeof(packet), 0,
+                                         (struct sockaddr *)&peer, &length);
+        if (bytes < 0) break;
+        for (int i = 0; i < 2; i++) {
+            tailrtc_discovery_t *d = &rtc->discovery[i];
+            if (d->length && tailrtc_sockaddr_eq((struct sockaddr *)&peer, (struct sockaddr *)&d->server)) {
+                (void)decode_discovery(d, packet, (size_t)bytes);
+            }
+        }
+    }
+    int pending = 0;
+    for (int i = 0; i < 2; i++) {
+        tailrtc_discovery_t *d = &rtc->discovery[i];
+        if (d->length && tailrtc_now_ms() >= d->next_send) {
+            if (d->attempts < 3) send_discovery(rtc, d);
+            else d->length = 0;
+        }
+        if (d->length) pending++;
+    }
+    return pending;
+}

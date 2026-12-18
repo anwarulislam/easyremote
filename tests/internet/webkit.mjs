@@ -6,7 +6,7 @@ import {mkdirSync} from 'node:fs'
 const origin=process.argv[2]||'http://127.0.0.1:5173'
 mkdirSync('.build',{recursive:true})
 execFileSync('swiftc',['tests/internet/WebKitViewer.swift','-o','.build/website-test'])
-const host=spawn(execFileSync('swift',['build','--package-path','macos','--show-bin-path'],{encoding:'utf8'}).trim()+'/EasyRemote',['--test-pattern',origin])
+const host=spawn(process.env.EASYREMOTE_TEST_BIN||execFileSync('swift',['build','--package-path','macos','--show-bin-path'],{encoding:'utf8'}).trim()+'/EasyRemote',['--test-pattern',origin])
 let expected,actual,browser,n=0
 // Approve only the disposable generated-pattern process and only matching references.
 const done=setTimeout(()=>{host.kill();browser?.kill();process.exit(1)},85000)

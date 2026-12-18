@@ -4,7 +4,7 @@ Help someone on a Mac from a browser. The person at the Mac must approve every I
 
 [Open EasyRemote](https://remote.anwar.bd) · [Download for Mac](https://github.com/anwarulislam/easyremote/releases/latest) · [Build from source](docs/DEVELOPMENT.md) · [Test record](docs/VALIDATION.md)
 
-**EasyRemote 1.0.0 for Apple Silicon on macOS 13 or later.** The first release is ad hoc signed for testing. It has no Apple Developer ID or notarization. Gatekeeper may prevent it from opening. The [release page](https://github.com/anwarulislam/easyremote/releases/tag/v1.0.0) has DMG, ZIP and tar.xz downloads, SHA-256 checksums and source. You can also [build locally](docs/DEVELOPMENT.md).
+**EasyRemote 1.0.1 for Apple Silicon on macOS 13 or later.** Each Mac download is under 1 MB. The unpacked app is larger. This build is ad hoc signed for testing. It has no Apple Developer ID or notarization. Gatekeeper may prevent it from opening. The [release page](https://github.com/anwarulislam/easyremote/releases/tag/v1.0.1) has DMG, ZIP and tar.xz downloads, SHA-256 checksums and source. You can also [build locally](docs/DEVELOPMENT.md).
 
 ## Connect
 
@@ -12,7 +12,7 @@ On the website enter a nine-digit ID and press **Connect**, or choose a recent c
 
 On the Mac, check the browser, compare the code with the caller, select the display and choose **Approve** or **Reject**. Keyboard and mouse control starts checked when Accessibility is available. Clear the checkbox for a view-only session. A browser label is self-reported and can be imitated.
 
-After approval, both peers check for a local network path first. The viewer shows **Local** when the Mac identifies an on-link connection. Otherwise **Direct** indicates peer-to-peer WebRTC. Both paths require the same one-time approval and use Cloudflare for setup. The separate private LAN and Tailscale modes remain available.
+The Mac uses TailRTC for all three connection modes. Browsers use their own WebRTC implementation. After approval, both peers check for a local network path first. The viewer shows **Local** when the Mac identifies an on-link connection. Otherwise **Direct** indicates peer-to-peer WebRTC. Both paths require the same one-time approval and use Cloudflare for setup. The separate private LAN and Tailscale modes remain available.
 
 ## Testing
 

@@ -20,7 +20,7 @@ open macos/.build/EasyRemote.app
 ## Local broker and test viewer
 
 ```sh
-npm run dev --prefix signaling -- -- --host 127.0.0.1 --port 5173
+npm run dev --prefix signaling -- --host 127.0.0.1 --port 5173
 ```
 
 In a second terminal, use the same debug build. The generated moving pattern and echo mode are debug-only. They use a temporary key held in memory and never attach screen capture or input. Type the reference shown in the terminal to approve. Ctrl+C stops the host.
@@ -38,24 +38,36 @@ python3 tests/web_smoke.py
 python3 tests/macos/test_release_contract.py
 swiftc macos/Sources/TailRemote/Platform/ViewerShortcuts.swift tests/ViewerShortcutTests.swift -o .build/shortcut-tests
 .build/shortcut-tests
+cmake -S tailrtc -B .build/transport -DTAILRTC_ENABLE_SANITIZERS=ON
+cmake --build .build/transport -j 3
+ctest --test-dir .build/transport --output-on-failure
 swift test --package-path macos --filter HostHTTPServerTests
 npm run typecheck --prefix signaling
 npm test --prefix signaling
 npm run build --prefix signaling
-EASYREMOTE_TEST_OUTAGE=1 node tests/internet/direct.mjs
+EASYREMOTE_TEST_NAT=1 EASYREMOTE_TEST_OUTAGE=1 node tests/internet/direct.mjs
+EASYREMOTE_EXPECT_LOCAL=1 node tests/internet/direct.mjs
 EASYREMOTE_TEST_BLOCKED=1 node tests/internet/direct.mjs
 node tests/internet/webkit.mjs
 signaling/node_modules/.bin/playwright-core install firefox
 EASYREMOTE_BROWSER=firefox node tests/internet/direct.mjs
+EASYREMOTE_BROWSER=firefox EASYREMOTE_TEST_NAT=1 node tests/internet/direct.mjs
 ```
 
 The WebKit test launches an ephemeral macOS WKWebView with a hidden 390 × 706 viewport. This exercises WebKit's timer throttling without needing Safari remote automation. The Firefox test uses an isolated profile. Both request two fresh approvals and check generated video and a direct message. To test the deployed site and WSS broker, append `https://remote.anwar.bd` to either Node test command. These tests still need separate devices and networks to assess NAT traversal.
 
-Use `TAILREMOTE_SKIP_WEBRTC=1` only for the inherited private HTTP suite on an isolated build. All Internet builds require the pinned WebRTC framework. Both the executable and framework are signed. A missing Developer ID or notary profile prevents the official release script from proceeding. CI on main uploads an ad hoc zip and SHA-256 manifest.
+TailRTC is built from this tree for every mode. No external Swift package or reference receiver is needed. The browser tests replace the old Google-dependent receiver benchmark. The NAT test runs two UDP port translators on the test Mac, restricts forwarding to the registered local test sockets and discards host candidates in the test browser. It requires a live IPv4 interface. `EASYREMOTE_TEST_MAPPED=1` instead uses real Cloudflare STUN mappings and requires a router that supports NAT loopback. Both tests exchange generated video and channel fixtures with no screen capture or OS input. Allow time between groups of runs for the registration limit of four hosts per minute.
+
+To test the optimized server-only DTLS build with the generated-pattern harness enabled, use the following commands. The distribution build excludes the harness.
+
+```sh
+TAILRTC_DTLS_SERVER_ONLY=1 swift build --package-path macos --scratch-path .build/integration -c release --product EasyRemote -Xswiftc -DDEBUG -Xswiftc -DEASYREMOTE_RELEASE_APP -Xswiftc -Osize
+EASYREMOTE_TEST_BIN="$PWD/.build/integration/release/EasyRemote" EASYREMOTE_TEST_NAT=1 node tests/internet/direct.mjs
+```
 
 ## Versioned releases
 
-Run `python3 scripts/set-version.py v1.0.0` with the new version, update the changelog and documentation, and commit to EasyRemote main before tagging. Push only the intended tag with `git push origin refs/tags/v1.0.0` after creating it locally. Numeric X.Y.Z tags with or without a leading v start the release workflow. It checks the tag's ancestry, stamps version metadata, tests the sources, verifies the archives and creates a public GitHub release. The website links to the latest release. The Worker deploy remains a separate operation from a published commit.
+Run `python3 scripts/set-version.py v1.0.1` with the new version, update the changelog and documentation, and commit to EasyRemote main before tagging. Push only the intended tag with `git push origin refs/tags/v1.0.1` after creating it locally. Numeric X.Y.Z tags with or without a leading v start the release workflow. It checks the tag's ancestry, stamps version metadata, tests the sources, rejects Mac packages of 1,000,000 bytes or more, verifies the archives and creates a public GitHub release. The website links to the latest release. The Worker deploy remains a separate operation from a published commit.
 
 The workflow uses `macos/package-adhoc.sh` only when no Apple credentials are configured. Release notes identify these builds as ad hoc signed and unnotarized. When any signing credential is present, the full signed path is required. Configure MACOS_CERT_P12, MACOS_CERT_PASSWORD, APPLE_ID, APPLE_TEAM_ID and APPLE_APP_PASSWORD to use `macos/release.sh`. Failed signing, notarization or validation stops publication. Windows and Linux version defaults follow the same script. Their packaging remains disabled.
 

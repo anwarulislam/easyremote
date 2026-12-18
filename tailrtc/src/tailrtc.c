@@ -478,8 +478,14 @@ int tailrtc_handle_offer(tailrtc_t *rtc,
 #endif
 
     int tailscale_only = atomic_load_explicit(&rtc->tailscale_only, memory_order_acquire);
+    if (rtc->config.internet && (tailscale_only || !rtc->offer.has_application ||
+                                 rtc->offer.has_audio || rtc->offer.video_codec != TAILRTC_CODEC_H264)) {
+        return -3;
+    }
     rtc->remote_candidate_count = 0;
     for (size_t i = 0; i < rtc->offer.candidate_count && rtc->remote_candidate_count < TAILRTC_MAX_CANDIDATES; i++) {
+        const tailrtc_sdp_candidate_t *candidate = &rtc->offer.candidates[i];
+        if (rtc->config.internet && !candidate->type) return -3;
         struct sockaddr_storage raw;
         memset(&raw, 0, sizeof(raw));
         struct in_addr a4;
@@ -505,6 +511,11 @@ int tailrtc_handle_offer(tailrtc_t *rtc,
         if (tailrtc_normalize_peer_addr(rtc, &raw, &norm, &norm_len) == 0) {
             rtc->remote_candidates[rtc->remote_candidate_count] = norm;
             rtc->remote_candidate_lens[rtc->remote_candidate_count] = norm_len;
+            rtc->remote_type[rtc->remote_candidate_count] = candidate->type;
+            if (rtc->config.internet && rtc->config.is_on_link && candidate->type == 1) {
+                rtc->on_link[rtc->remote_candidate_count] =
+                    rtc->config.is_on_link(rtc->config.user_data, candidate->ip);
+            }
             rtc->remote_candidate_count++;
         }
     }
@@ -542,6 +553,9 @@ int tailrtc_handle_offer(tailrtc_t *rtc,
         scfg.send_cb = tailrtc_sctp_dtls_send_cb;
         scfg.on_dc_open = tailrtc_sctp_dc_open_cb;
         scfg.on_dc_message = tailrtc_sctp_dc_msg_cb;
+        scfg.internet = rtc->config.internet;
+        scfg.internet_ctx = rtc->config.user_data;
+        scfg.on_internet_message = rtc->config.on_internet_message;
         rtc->sctp = tailrtc_sctp_create(&scfg);
         if (!rtc->sctp) {
             return -4;
@@ -578,6 +592,7 @@ int tailrtc_handle_offer(tailrtc_t *rtc,
     ap.local_port = rtc->local_port;
     ap.host_ips = host_ips;
     ap.host_ip_count = host_ip_count;
+    if (rtc->config.internet) ap.discovery = rtc->discovery;
 
     if (tailrtc_sdp_generate_answer(&ap, answer_buf, answer_cap) != 0) {
         return -5;
@@ -598,6 +613,9 @@ int tailrtc_handle_offer(tailrtc_t *rtc,
            sizeof(rtc->negotiated_fmtp));
     tailrtc_mutex_unlock(&rtc->stats_lock);
 
+    if (rtc->config.internet && rtc->config.prefer_lan) {
+        rtc->prefer_lan_until = tailrtc_now_ms() + 1200;
+    }
     rtc->has_offer = 1;
 
     return tailrtc_transport_start_io(rtc);

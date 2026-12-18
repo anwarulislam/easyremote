@@ -7,17 +7,10 @@ EasyRemote links the following libraries.
 | Component | Platform | License | Source |
 |---|---|---|---|
 | **Mbed TLS** | macOS, Windows | Apache-2.0 OR GPL-2.0-or-later | https://github.com/Mbed-TLS/mbedtls |
-| **WebRTC M158** | macOS Internet sharing | BSD-3-Clause | [stasel/WebRTC](https://github.com/stasel/WebRTC/tree/158.0.0) |
-
-The application includes the framework license in Resources/WebRTC-LICENSE. TailRemote's private network transport remains in use.
 
 ### Optional Runtime Downloads (Not Bundled)
 
 - **Virtual Display Driver** (Windows, MIT, https://github.com/VirtualDrivers/Virtual-Display-Driver): optionally downloaded and installed on demand when the user enables virtual displays.
-
-### Test & Benchmark Dependencies (Not Bundled in Releases)
-
-- **`RTCAudioDeviceSupport`** (macOS tests only, BSD-3-Clause, https://github.com/stasel/WebRTC): used by `MediaTransportTests` for the reference receiver (see [macos/Sources/RTCAudioDeviceSupport/LICENSE](macos/Sources/RTCAudioDeviceSupport/LICENSE)).
 
 ---
 

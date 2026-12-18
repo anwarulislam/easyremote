@@ -1,16 +1,12 @@
 import AppKit
 import Carbon
 import ScreenCaptureKit
-#if canImport(WebRTC)
-@preconcurrency import WebRTC
 
 private final class ScreenSource: NSObject, SCStreamOutput, SCStreamDelegate {
-    let source: RTCVideoSource
-    let capturer: RTCVideoCapturer
+    let session: TailRTCSession
     let failed: () -> Void
-    init(_ source: RTCVideoSource, failed: @escaping () -> Void) {
-        self.source = source
-        self.capturer = RTCVideoCapturer(delegate: source)
+    init(_ session: TailRTCSession, failed: @escaping () -> Void) {
+        self.session = session
         self.failed = failed
     }
     func stream(_ stream: SCStream, didStopWithError error: Error) { failed() }
@@ -19,22 +15,21 @@ private final class ScreenSource: NSObject, SCStreamOutput, SCStreamDelegate {
         push(image)
     }
     func push(_ image: CVPixelBuffer) {
-        let frame = RTCVideoFrame(buffer: RTCCVPixelBuffer(pixelBuffer: image), rotation: ._0,
-                                  timeStampNs: Int64(DispatchTime.now().uptimeNanoseconds))
-        source.capturer(capturer, didCapture: frame)
+        session.pushVideoFrame(image, timestampNs: Int64(DispatchTime.now().uptimeNanoseconds), forceKeyFrame: false)
     }
 
     #if DEBUG
-    func testFrame() {
+    func testFrame(low: Bool) {
+        let width = low ? 320 : 640, height = low ? 180 : 360
         var buffer: CVPixelBuffer?
-        CVPixelBufferCreate(nil, 640, 360, kCVPixelFormatType_32BGRA, nil, &buffer)
+        CVPixelBufferCreate(nil, width, height, kCVPixelFormatType_32BGRA, nil, &buffer)
         guard let buffer else { return }
         CVPixelBufferLockBaseAddress(buffer, [])
         let base = CVPixelBufferGetBaseAddress(buffer)!
         let phase = Int(ProcessInfo.processInfo.systemUptime * 5)
-        for y in 0..<360 {
+        for y in 0..<height {
             let row = base.advanced(by: y * CVPixelBufferGetBytesPerRow(buffer)).assumingMemoryBound(to: UInt32.self)
-            for x in 0..<640 { row[x] = ((x / 80 + y / 60 + phase) % 2 == 0) ? 0xff102e2d : 0xff64e9ae }
+            for x in 0..<width { row[x] = ((x / 80 + y / 60 + phase) % 2 == 0) ? 0xff102e2d : 0xff64e9ae }
         }
         CVPixelBufferUnlockBaseAddress(buffer, [])
         push(buffer)
@@ -44,19 +39,13 @@ private final class ScreenSource: NSObject, SCStreamOutput, SCStreamDelegate {
 
 @MainActor
 final class DirectPeer: NSObject {
-    static let factory: RTCPeerConnectionFactory = {
-        RTCInitializeSSL()
-        return RTCPeerConnectionFactory(encoderFactory: RTCDefaultVideoEncoderFactory(),
-                                        decoderFactory: RTCDefaultVideoDecoderFactory())
-    }()
     let request: String
     private let control: Bool
     private let pattern: Bool
     private let ended: () -> Void
     private let connected: (String) -> Void
-    private var pc: RTCPeerConnection!
-    private var channel: RTCDataChannel?
-    private var pointer: RTCDataChannel?
+    private var session: TailRTCSession?
+    private var channelOpen = false
     private var gate: InternetInputGate {
         InternetInputGate(granted: control && !pattern, ready: ready && !closed,
                           unlocked: InternetHost.unlocked, accessible: AXIsProcessTrusted(), secure: IsSecureEventInputEnabled())
@@ -65,18 +54,40 @@ final class DirectPeer: NSObject {
     private var capture: SCStream?
     private var input: PlatformInputSession?
     private var frames: ScreenSource!
-    private var fullSize = (width: Int32(640), height: Int32(360))
+    private var fullSize = (width: 640, height: 360)
     private var lowBandwidth = false
-    private func applyQuality() {
-        let factor: Int32 = lowBandwidth ? 2 : 1
-        frames.source.adaptOutputFormat(toWidth: fullSize.width / factor, height: fullSize.height / factor,
-                                       fps: lowBandwidth ? 15 : 30)
+    private var qualityTask: Task<Void, Never>?
+    private func configuration() -> SCStreamConfiguration {
+        let config = SCStreamConfiguration()
+        let factor = lowBandwidth ? 4 : 2
+        config.width = max(2, fullSize.width / factor * 2)
+        config.height = max(2, fullSize.height / factor * 2)
+        config.showsCursor = true
+        config.pixelFormat = kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange
+        config.minimumFrameInterval = CMTime(value: 1, timescale: lowBandwidth ? 15 : 30)
+        config.queueDepth = 3
+        return config
     }
+
+    private func applyQuality() {
+        _ = session?.updateStream(maxBitrateMbps: lowBandwidth ? 4 : 25, updateBitrate: true,
+                                  fps: lowBandwidth ? 15 : 30)
+        session?.armKeyFrame()
+        guard let capture else { return }
+        let previous = qualityTask
+        qualityTask = Task { [weak self] in
+            await previous?.value
+            guard let self, !closed else { return }
+            do {
+                try await capture.updateConfiguration(configuration())
+                session?.armKeyFrame()
+            } catch { fail() }
+        }
+    }
+
     private var task: Task<Void, Never>?
     private let route = LocalRoute()
     private var onLAN = false
-    private var localHostsOnly = false
-    private var fallback: Task<Void, Never>?
     private var closed = false
     private var ready = false
     private var remoteReady = false
@@ -97,6 +108,8 @@ final class DirectPeer: NSObject {
     static func valid(_ sdp: String, fingerprint: String? = nil) -> Bool {
         guard sdp.utf8.count <= 40000, !sdp.lowercased().contains("typ relay") else { return false }
         let lines = sdp.lowercased().components(separatedBy: "\r\n")
+        guard !sdp.utf8.contains(0),
+              !lines.contains(where: { $0.contains("\n") || $0.contains("\r") }) else { return false }
         let media = lines.filter { $0.hasPrefix("m=") }.map { $0.components(separatedBy: " ")[0] }
         let prints = lines.filter { $0.hasPrefix("a=fingerprint:") }
         return media.sorted() == ["m=application", "m=video"] && !prints.isEmpty
@@ -107,78 +120,58 @@ final class DirectPeer: NSObject {
     }
 
     func answer(_ offer: String, fingerprint: String) async throws -> String {
-        guard pc == nil, !closed, Self.valid(offer, fingerprint: fingerprint) else { throw InternetError.invalid }
-        let config = RTCConfiguration()
-        config.sdpSemantics = .unifiedPlan
-        config.tcpCandidatePolicy = .disabled
-        config.iceServers = [RTCIceServer(urlStrings: ["stun:stun.cloudflare.com:3478"])]
-        let constraints = RTCMediaConstraints(mandatoryConstraints: nil, optionalConstraints: nil)
-        guard let connection = Self.factory.peerConnection(with: config, constraints: constraints, delegate: self)
-        else { throw InternetError.invalid }
-        pc = connection
-        let source = Self.factory.videoSource()
-        frames = ScreenSource(source) { [weak self] in Task { @MainActor in self?.fail() } }
-        let track = Self.factory.videoTrack(with: source, trackId: "screen")
-        guard connection.add(track, streamIds: ["desktop"]) != nil else { throw InternetError.invalid }
-        let candidates = route.stage(offer)
-        localHostsOnly = candidates.localHostsOnly
-        try await connection.setRemoteDescription(RTCSessionDescription(type: .offer, sdp: candidates.first))
-        guard !closed else { throw InternetError.invalid }
-        let response = try await connection.answer(for: constraints)
-        try await connection.setLocalDescription(response)
-        for _ in 0..<60 {
-            if closed || connection.iceGatheringState == .complete { break }
-            try await Task.sleep(nanoseconds: 100_000_000)
+        guard session == nil, !closed, Self.valid(offer, fingerprint: fingerprint) else { throw InternetError.invalid }
+        let transport = try TailRTCSession(useSystemAudioCapture: false, internetRoute: route,
+                                           preferLAN: route.hasLocalCandidate(offer))
+        session = transport
+        transport.onDisconnected = { [weak self] in self?.fail() }
+        transport.onDataChannelOpen = { [weak self] label in
+            guard let self, !closed, label == "control" else { return }
+            channelOpen = true
+            start()
         }
-        guard !closed, let sdp = connection.localDescription?.sdp, Self.valid(sdp) else { throw InternetError.invalid }
-        // Give the on-link candidates first chance to connect. Keep the same
-        // DTLS identity, single approval, negotiation deadline and ICE generation.
-        if !candidates.later.isEmpty {
-            fallback = Task { [weak self] in
-                do { try await Task.sleep(nanoseconds: 1_200_000_000) } catch { return }
-                guard let self, !closed, !ready, ![.connected, .completed].contains(connection.iceConnectionState) else { return }
-                for candidate in candidates.later {
-                    guard !closed, !ready else { return }
-                    let ice = RTCIceCandidate(sdp: candidate.sdp, sdpMLineIndex: candidate.index, sdpMid: nil)
-                    try? await connection.add(ice)
-                }
-            }
+        transport.onInternetMessage = { [weak self] data, pointer, binary in
+            self?.receive(data, pointer: pointer, binary: binary)
         }
-        return sdp
+        frames = ScreenSource(transport) { [weak self] in Task { @MainActor in self?.fail() } }
+        #if DEBUG
+        if pattern, let raw = ProcessInfo.processInfo.environment["EASYREMOTE_TEST_STUN_PORT"],
+           let port = UInt16(raw), port > 1024 {
+            try await transport.gatherInternetCandidates(servers: ["127.0.0.1"], port: port)
+        } else {
+            try await gather(transport)
+        }
+        #else
+        try await gather(transport)
+        #endif
+        let options = MediaTransportOfferOptions(sdp: offer, fps: 30, codec: "H264",
+                                                 hostIPs: route.hostIPs, direct: true)
+        let answer = try await transport.negotiateOffer(options, onNegotiated: nil)
+        guard !closed, Self.valid(answer.sdp) else { throw InternetError.invalid }
+        return answer.sdp
     }
 
-    private func pair() async -> String? {
-        let report = await pc.statistics()
-        let stats = report.statistics
-        let selected = stats.values.compactMap { $0.values["selectedCandidatePairId"] as? String }.first
-        guard let id = selected, let pair = stats[id], pair.values["state"] as? String == "succeeded" else { return nil }
-        var kinds = [String]()
-        var addresses = [String]()
-        for side in ["localCandidateId","remoteCandidateId"] {
-            guard let candidate = pair.values[side] as? String,
-                  let kind = stats[candidate]?.values["candidateType"] as? String,
-                  ["host","srflx","prflx"].contains(kind) else { return nil }
-            kinds.append(kind)
-            let values = stats[candidate]?.values
-            addresses.append((values?["address"] ?? values?["ip"]) as? String ?? "")
-        }
-        // WebRTC can redact a remote mDNS host's address in the statistics.
-        // Infer locality only when all signaled host candidates were on-link.
-        let redactedLAN = addresses[1].isEmpty && kinds[1] == "host" && localHostsOnly
-        onLAN = kinds[0] == "host" && kinds[1] != "srflx" && route.onLink(addresses[0])
-            && (redactedLAN || route.onLink(addresses[1]) || addresses[1].hasSuffix(".local"))
-        return kinds.joined(separator: " / ")
+    private func gather(_ transport: TailRTCSession) async throws {
+        let servers = await LocalRoute.stunServers()
+        guard !closed else { throw InternetError.invalid }
+        try await transport.gatherInternetCandidates(servers: servers)
+    }
+
+    private func pair() -> String? {
+        guard let peer = session?.selectedPeer() else { return nil }
+        onLAN = peer.kind != "srflx" && route.onLink(peer.address)
+        return "UDP / " + peer.kind
     }
 
     private func start() {
-        guard !closed, task == nil, channel?.readyState == .open else { return }
+        guard !closed, task == nil, channelOpen else { return }
         task = Task { [weak self] in
             guard let self else { return }
             do {
                 var selected: String?
                 for _ in 0..<25 {
                     if closed { return }
-                    selected = await pair()
+                    selected = pair()
                     if selected != nil { break }
                     try await Task.sleep(nanoseconds: 100_000_000)
                 }
@@ -196,11 +189,11 @@ final class DirectPeer: NSObject {
                     try await Task.sleep(nanoseconds: 100_000_000)
                     if ProcessInfo.processInfo.systemUptime - lastPing >= 6 { return fail() }
                     #if DEBUG
-                    if pattern { frames.testFrame() }
+                    if pattern { frames.testFrame(low: lowBandwidth) }
                     #endif
                     tick += 1
                     if tick % 20 == 0 {
-                        guard await pair() != nil else { return fail() }
+                        guard pair() != nil else { return fail() }
                         send("session.ping")
                     }
                 }
@@ -217,16 +210,9 @@ final class DirectPeer: NSObject {
               let display = content.displays.first(where: { $0.displayID == displayID }) else { throw InternetError.invalid }
         let excluded = content.applications.filter { $0.processID == getpid() }
         let filter = SCContentFilter(display: display, excludingApplications: excluded, exceptingWindows: [])
-        let config = SCStreamConfiguration()
         let scale = min(1.0, 1920.0 / Double(max(display.width, display.height)))
-        config.width = max(2, Int(Double(display.width) * scale) / 2 * 2)
-        config.height = max(2, Int(Double(display.height) * scale) / 2 * 2)
-        fullSize = (Int32(config.width),Int32(config.height))
-        applyQuality()
-        config.showsCursor = true
-        config.pixelFormat = kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange
-        config.minimumFrameInterval = CMTime(value: 1, timescale: 30)
-        config.queueDepth = 3
+        fullSize = (Int(Double(display.width) * scale), Int(Double(display.height) * scale))
+        let config = configuration()
         let stream = SCStream(filter: filter, configuration: config, delegate: frames)
         try stream.addStreamOutput(frames, type: .screen, sampleHandlerQueue: DispatchQueue(label:"bd.anwar.easyremote.capture"))
         capture = stream
@@ -236,26 +222,34 @@ final class DirectPeer: NSObject {
     }
 
     private func send(_ type: String) {
-        guard let channel, channel.readyState == .open, channel.bufferedAmount < 65536,
+        guard channelOpen,
               let bytes = try? JSONSerialization.data(withJSONObject: ["type": type, "requestId": request, "local": onLAN])
         else { return }
-        _ = channel.sendData(RTCDataBuffer(data: bytes, isBinary: false))
+        _ = session?.sendDataChannelText(String(decoding: bytes, as: UTF8.self))
     }
 
-    private func receive(_ dc: RTCDataChannel, _ data: Data, _ binary: Bool) {
-        guard !closed, dc === channel || dc === pointer else { return }
+    private func receive(_ data: Data, pointer: Bool, binary: Bool) {
+        guard !closed else { return }
         let now = ProcessInfo.processInfo.systemUptime
         if now - budgetStart >= 1 { budget = 1000; budgetStart = now }
         budget -= 1
         guard budget >= 0 else { return fail() }
         if binary {
-            guard let input, let command = gate.decode(data, reliable: dc === channel) else { return }
+            #if DEBUG
+            if pattern {
+                // Generated frames only. Decode known fixtures without touching macOS input.
+                if ready, pointer, data == Data([1,0,1,0,2,0,3,0,0,0]) { send("test.motion") }
+                if ready, !pointer, data == Data([5,0,0,4] + Array("KeyA".utf8)) { send("test.key") }
+                return
+            }
+            #endif
+            guard let input, let command = gate.decode(data, reliable: !pointer) else { return }
             if InternetInputGate.targetsHost(command, display: displayID) { input.releaseHeld(); return }
             // Internet traffic never uses the privileged input daemon.
             input.handleDirect(data)
             return
         }
-        guard dc === channel, let m = try? JSONSerialization.jsonObject(with: data) as? [String:Any],
+        guard !pointer, let m = try? JSONSerialization.jsonObject(with: data) as? [String:Any],
               m["requestId"] as? String == request else { return }
         switch m["type"] as? String {
         case "video.quality" where ready:
@@ -278,53 +272,14 @@ final class DirectPeer: NSObject {
     func close() {
         guard !closed else { return }
         closed = true
-        fallback?.cancel(); fallback = nil
+        qualityTask?.cancel(); qualityTask = nil
         task?.cancel(); task = nil
         send("session.end")
         input?.releaseHeld(); input = nil
         capture?.stopCapture(completionHandler: { _ in }); capture = nil
-        channel?.delegate = nil; channel?.close()
-        pointer?.delegate = nil; pointer?.close()
-        pc?.delegate = nil; pc?.close()
+        channelOpen = false
+        frames = nil
+        session?.close()
+        session = nil
     }
 }
-
-extension DirectPeer: RTCPeerConnectionDelegate, RTCDataChannelDelegate {
-    nonisolated func peerConnection(_ pc: RTCPeerConnection, didOpen dc: RTCDataChannel) {
-        Task { @MainActor in
-            guard !closed else { dc.close(); return }
-            if dc.label == "control" && dc.isOrdered && channel == nil { channel = dc }
-            else if dc.label == "pointer" && pointer == nil { pointer = dc }
-            else { dc.close(); return }
-            dc.delegate = self
-            start()
-        }
-    }
-    nonisolated func dataChannelDidChangeState(_ dc: RTCDataChannel) {
-        Task { @MainActor in
-            if dc === channel {
-                if dc.readyState == .open { start() }
-                else if dc.readyState == .closed || dc.readyState == .closing { fail() }
-            }
-        }
-    }
-    nonisolated func dataChannel(_ dc: RTCDataChannel, didReceiveMessageWith buffer: RTCDataBuffer) {
-        guard buffer.data.count <= 512 else { Task { @MainActor in fail() }; return }
-        let bytes = buffer.data, binary = buffer.isBinary
-        Task { @MainActor in receive(dc, bytes, binary) }
-    }
-    nonisolated func peerConnection(_ pc: RTCPeerConnection, didChange state: RTCPeerConnectionState) {
-        if [.disconnected,.failed,.closed].contains(state) { Task { @MainActor in fail() } }
-    }
-    nonisolated func peerConnection(_ pc: RTCPeerConnection, didChange state: RTCIceConnectionState) {
-        if [.disconnected,.failed,.closed].contains(state) { Task { @MainActor in fail() } }
-    }
-    nonisolated func peerConnection(_ pc: RTCPeerConnection, didChange state: RTCSignalingState) {}
-    nonisolated func peerConnection(_ pc: RTCPeerConnection, didAdd stream: RTCMediaStream) {}
-    nonisolated func peerConnection(_ pc: RTCPeerConnection, didRemove stream: RTCMediaStream) {}
-    nonisolated func peerConnectionShouldNegotiate(_ pc: RTCPeerConnection) {}
-    nonisolated func peerConnection(_ pc: RTCPeerConnection, didChange state: RTCIceGatheringState) {}
-    nonisolated func peerConnection(_ pc: RTCPeerConnection, didGenerate candidate: RTCIceCandidate) {}
-    nonisolated func peerConnection(_ pc: RTCPeerConnection, didRemove candidates: [RTCIceCandidate]) {}
-}
-#endif
