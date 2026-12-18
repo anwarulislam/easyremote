@@ -1,9 +1,9 @@
 import Foundation
 import XCTest
-@testable import TailRemote
+@testable import EasyRemote
 
 final class ViewerBrowserTests: XCTestCase {
-    private let testURL = URL(string: "https://peer.tailnet.ts.net:7443")!
+    private let testURL = URL(string: "https://peer.tailnet.ts.net:7543")!
 
     private func appURL(_ name: String) -> URL {
         URL(fileURLWithPath: "/Applications/\(name).app")

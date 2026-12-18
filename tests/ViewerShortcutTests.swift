@@ -10,7 +10,7 @@ enum ViewerShortcutTests {
         }
         let allowed = viewer("https://mac.example")!
         precondition(viewer("https://MAC.example:443/display/1?test=1#fragment") == allowed)
-        for url in ["https://mac.example.fake", "https://mac.example:7443", "http://mac.example",
+        for url in ["https://mac.example.fake", "https://mac.example:7543", "http://mac.example",
                     "https://user@mac.example", "file:///display/1", "https://mac.example/other",
                     "https://mac.example/display/1/nested", "https://mac.example/display/../admin"] {
             precondition(viewer(url) != allowed, url)

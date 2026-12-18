@@ -1,7 +1,7 @@
 import AppKit
 import Foundation
 import XCTest
-@testable import TailRemote
+@testable import EasyRemote
 
 final class TSAccessTUNTests: XCTestCase {
     private var tempDir: URL!
@@ -206,7 +206,7 @@ final class TSAccessTUNTests: XCTestCase {
                 discoveryError: tunError,
                 copied: false,
                 directEnabled: directEnabled,
-                directPort: 7444,
+                directPort: 7544,
                 directToken: directEnabled ? "tok123" : "",
                 directInterfaces: [],
                 selectedDirectAddress: "",

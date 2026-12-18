@@ -101,7 +101,7 @@ extension AppDelegate {
         let alert = NSAlert()
         alert.messageText = "Forward all shortcuts to the remote Mac?"
         alert.informativeText = """
-        TailRemote uses Accessibility to capture shortcuts while a desktop opened through Connect has focus. This includes app switching and quitting. Press ⌃⇧⌘. to turn forwarding off.
+        EasyRemote uses Accessibility to capture shortcuts while a desktop opened through Connect has focus. This includes app switching and quitting. Press ⌃⇧⌘. to turn forwarding off.
         """
         alert.addButton(withTitle: "Enable")
         alert.addButton(withTitle: "Cancel")

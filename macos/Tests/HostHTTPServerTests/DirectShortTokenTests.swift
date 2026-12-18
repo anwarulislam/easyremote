@@ -2,7 +2,7 @@ import CoreImage.CIFilterBuiltins
 import Darwin
 import Foundation
 import XCTest
-@testable import TailRemote
+@testable import EasyRemote
 
 final class DirectShortTokenTests: XCTestCase {
     private var root: URL!
@@ -11,7 +11,7 @@ final class DirectShortTokenTests: XCTestCase {
 
     override func setUp() async throws {
         try await super.setUp()
-        root = FileManager.default.temporaryDirectory.appendingPathComponent("TailRemote-short-qr-\(UUID())")
+        root = FileManager.default.temporaryDirectory.appendingPathComponent("EasyRemote-short-qr-\(UUID())")
         let webRoot = root.appendingPathComponent("web")
         try FileManager.default.createDirectory(at: webRoot, withIntermediateDirectories: true)
         try Data("<!doctype html><html><body>ok</body></html>".utf8).write(to: webRoot.appendingPathComponent("index.html"))
@@ -96,28 +96,28 @@ final class DirectShortTokenTests: XCTestCase {
         }
 
         XCTAssertEqual(
-            DirectNetwork.shareURL(ip: "192.168.100.100", port: 7444, token: "A3K9M7"),
-            "http://192.168.100.100:7444/t/A3K9M7"
+            DirectNetwork.shareURL(ip: "192.168.100.100", port: 7544, token: "A3K9M7"),
+            "http://192.168.100.100:7544/t/A3K9M7"
         )
         XCTAssertEqual(
-            DirectNetwork.qrURL(ip: "192.168.100.100", port: 7444, token: "A3K9M7"),
-            "HTTP://192.168.100.100:7444/T/A3K9M7"
+            DirectNetwork.qrURL(ip: "192.168.100.100", port: 7544, token: "A3K9M7"),
+            "HTTP://192.168.100.100:7544/T/A3K9M7"
         )
 
         let legacy = "0123456789abcdef0123456789abcdef"
         XCTAssertFalse(DirectNetworkConfig.isShortToken(legacy))
         XCTAssertEqual(
-            DirectNetwork.shareURL(ip: "192.168.1.42", port: 7444, token: legacy),
-            "http://192.168.1.42:7444/?token=\(legacy)"
+            DirectNetwork.shareURL(ip: "192.168.1.42", port: 7544, token: legacy),
+            "http://192.168.1.42:7544/?token=\(legacy)"
         )
         XCTAssertEqual(
-            DirectNetwork.qrURL(ip: "192.168.1.42", port: 7444, token: legacy),
-            "http://192.168.1.42:7444/?token=\(legacy)"
+            DirectNetwork.qrURL(ip: "192.168.1.42", port: 7544, token: legacy),
+            "http://192.168.1.42:7544/?token=\(legacy)"
         )
     }
 
     func testCoreImageQRProducesVersion2ForShortLANURL() {
-        let qrURL = DirectNetwork.qrURL(ip: "192.168.100.100", port: 7444, token: "A3K9M7")
+        let qrURL = DirectNetwork.qrURL(ip: "192.168.100.100", port: 7544, token: "A3K9M7")
         let filter = CIFilter.qrCodeGenerator()
         filter.message = Data(qrURL.utf8)
         filter.correctionLevel = "L"

@@ -6,7 +6,7 @@ struct ViewerOrigin: Hashable {
 
     init?(_ url: URL) {
         guard let scheme = url.scheme?.lowercased(), ["https", "http"].contains(scheme),
-              let host = url.host?.lowercased(), !host.isEmpty, !host.contains("%"),
+              let host = url.host?.lowercased(), !host.isEmpty, host.trimmingCharacters(in: CharacterSet(charactersIn: ".")) != "remote.anwar.bd", !host.contains("%"),
               url.user == nil, url.password == nil else { return nil }
         let port = url.port ?? (scheme == "https" ? 443 : 80)
         guard (1...65535).contains(port) else { return nil }
@@ -115,9 +115,9 @@ final class ViewerShortcuts {
             stopTap()
             return state("Accessibility permission needed", .systemOrange)
         }
-        guard NSRunningApplication.runningApplications(withBundleIdentifier: "local.tailremote.yabshortcut").isEmpty else {
+        guard NSRunningApplication.runningApplications(withBundleIdentifier: "local.easyremote.yabshortcut").isEmpty else {
             stopTap()
-            return state("Quit TailRemote Shortcut to continue", .systemOrange)
+            return state("Quit EasyRemote Shortcut to continue", .systemOrange)
         }
         guard let app = activeBrowser() else {
             stopTap()

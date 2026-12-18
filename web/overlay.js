@@ -182,8 +182,8 @@ export function initOverlay({
   let slowConnectPoll;
   let activeTouchCursorShape = 'default';
 
-  completedUpdateVersion = sessionStorage.getItem('tailremote-updated-version');
-  sessionStorage.removeItem('tailremote-updated-version');
+  completedUpdateVersion = sessionStorage.getItem('easyremote-updated-version');
+  sessionStorage.removeItem('easyremote-updated-version');
 
   receiveHostUpdate = (update) => {
     const panels = getPanels();
@@ -192,7 +192,7 @@ export function initOverlay({
       hostUpdating = false;
       ++updatePollGeneration;
       clearTimeout(updatePollTimer);
-      sessionStorage.removeItem('tailremote-updated-version');
+      sessionStorage.removeItem('easyremote-updated-version');
       completedUpdateVersion = null;
       const session = getCurrent();
       if (session?.pc.connectionState === 'connected') {
@@ -208,7 +208,7 @@ export function initOverlay({
     }
     if (update?.state !== 'installing' || hostUpdating) return;
     panels.closePanel();
-    sessionStorage.setItem('tailremote-updated-version', update.available || '');
+    sessionStorage.setItem('easyremote-updated-version', update.available || '');
     showConnection(t('update.reconnectingTitle', { version: update.available || '' }));
     hostUpdating = true;
     $('connectionSub').textContent = t('update.reconnectingSub');
@@ -433,9 +433,9 @@ export function initOverlay({
     if (rtcStats) statusParts.push(rtcStats);
     const status = redactToken(statusParts.join(', '));
     if (isZh) {
-      return `参考 https://tailremote.com/SKILL.md 排查以下问题：\n平台: ${platform}\n版本: ${version}\n场景: ${ctx}\n错误: ${err}\n状态: ${status}`;
+      return `参考 https://github.com/anwarulislam/easyremote#troubleshooting 排查以下问题：\n平台: ${platform}\n版本: ${version}\n场景: ${ctx}\n错误: ${err}\n状态: ${status}`;
     }
-    return `Troubleshoot this issue using https://tailremote.com/SKILL.md:\nPlatform: ${platform}\nVersion: ${version}\nContext: ${ctx}\nError: ${err}\nStatus: ${status}`;
+    return `Troubleshoot this issue using https://github.com/anwarulislam/easyremote#troubleshooting:\nPlatform: ${platform}\nVersion: ${version}\nContext: ${ctx}\nError: ${err}\nStatus: ${status}`;
   }
 
   showConnection = (title, failed = false, aiDiag = null) => {

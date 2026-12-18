@@ -3,7 +3,7 @@ import Foundation
 import PackageDescription
 
 let skipWebRTC = ProcessInfo.processInfo.environment["TAILREMOTE_SKIP_WEBRTC"] == "1"
-let localWebRTCPath = ProcessInfo.processInfo.environment["TAILREMOTE_WEBRTC_LOCAL_PATH"]
+let localWebRTCPath = ProcessInfo.processInfo.environment["EASYREMOTE_WEBRTC_LOCAL_PATH"]
 
 var packageDeps: [Package.Dependency] = []
 var packageTargets: [Target] = []
@@ -99,21 +99,21 @@ packageTargets.append(contentsOf: [
         ]
     ),
     .target(name: "VirtualDisplay", linkerSettings: [.linkedFramework("CoreGraphics"), .linkedFramework("Foundation")]),
-    .executableTarget(name: "TailRemote", dependencies: ["CTailRTC", "VirtualDisplay"]),
-    .testTarget(name: "HostHTTPServerTests", dependencies: ["TailRemote"])
+    .executableTarget(name: "EasyRemote", dependencies: ["CTailRTC", "VirtualDisplay"] + [webrtcDep].compactMap { $0 }, path: "Sources/TailRemote", linkerSettings: [.unsafeFlags(["-Xlinker", "-rpath", "-Xlinker", "@executable_path/../Frameworks"])]),
+    .testTarget(name: "HostHTTPServerTests", dependencies: ["EasyRemote"])
 ])
 
 if let webrtcDep {
     packageTargets.append(contentsOf: [
         .target(name: "RTCAudioDeviceSupport", dependencies: [webrtcDep]),
-        .testTarget(name: "MediaTransportTests", dependencies: ["TailRemote", "RTCAudioDeviceSupport", webrtcDep])
+        .testTarget(name: "MediaTransportTests", dependencies: ["EasyRemote", "RTCAudioDeviceSupport", webrtcDep])
     ])
 }
 
 let package = Package(
-    name: "TailRemote",
+    name: "EasyRemote",
     platforms: [.macOS(.v13)],
-    products: [.executable(name: "TailRemote", targets: ["TailRemote"])],
+    products: [.executable(name: "EasyRemote", targets: ["EasyRemote"])],
     dependencies: packageDeps,
     targets: packageTargets
 )

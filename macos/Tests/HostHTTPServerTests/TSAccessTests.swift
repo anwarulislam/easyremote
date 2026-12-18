@@ -1,6 +1,6 @@
 import Foundation
 import XCTest
-@testable import TailRemote
+@testable import EasyRemote
 
 final class TSAccessTests: XCTestCase {
     private var tempDir: URL!
@@ -67,17 +67,17 @@ final class TSAccessTests: XCTestCase {
     func testAITroubleshootPromptFormatAndRedaction() {
         let zhPrompt = AITroubleshoot.buildPrompt(
             context: "Direct Network",
-            error: "bind failed for http://192.168.1.2:7444/?token=secret123&foo=bar",
-            status: "token=anotherSecret port=7444",
+            error: "bind failed for http://192.168.1.2:7544/?token=secret123&foo=bar",
+            status: "token=anotherSecret port=7544",
             langCode: "zh-Hans",
             platform: "macOS 15.4.0 (arm64)",
             version: "1.2.3"
         )
-        XCTAssertTrue(zhPrompt.hasPrefix("参考 https://tailremote.com/SKILL.md 排查以下问题："))
+        XCTAssertTrue(zhPrompt.hasPrefix("参考 https://github.com/anwarulislam/easyremote#troubleshooting 排查以下问题："))
         XCTAssertTrue(zhPrompt.contains("平台: macOS 15.4.0 (arm64)"))
         XCTAssertTrue(zhPrompt.contains("版本: 1.2.3"))
         XCTAssertTrue(zhPrompt.contains("token=<redacted>&foo=bar"))
-        XCTAssertTrue(zhPrompt.contains("token=<redacted> port=7444"))
+        XCTAssertTrue(zhPrompt.contains("token=<redacted> port=7544"))
         XCTAssertFalse(zhPrompt.contains("secret123"))
         XCTAssertFalse(zhPrompt.contains("anotherSecret"))
 
@@ -89,7 +89,7 @@ final class TSAccessTests: XCTestCase {
             platform: "macOS 15.4.0 (arm64)",
             version: "1.2.3"
         )
-        XCTAssertTrue(enPrompt.hasPrefix("Troubleshoot this issue using https://tailremote.com/SKILL.md:"))
+        XCTAssertTrue(enPrompt.hasPrefix("Troubleshoot this issue using https://github.com/anwarulislam/easyremote#troubleshooting:"))
         XCTAssertTrue(enPrompt.contains("Platform: macOS 15.4.0 (arm64)"))
         XCTAssertTrue(enPrompt.contains("Version: 1.2.3"))
         XCTAssertTrue(enPrompt.contains("Error: exit code 127"))
@@ -175,7 +175,7 @@ final class TSAccessTests: XCTestCase {
 
     func testConnectWithGraceRecoversSilentlyOnSingleTransientFailureWhileConnected() async throws {
         let expected = TSAccess(
-            url: URL(string: "https://mac.tail12345.ts.net:7443")!,
+            url: URL(string: "https://mac.tail12345.ts.net:7543")!,
             addresses: ["100.64.0.1"],
             peers: []
         )
@@ -621,12 +621,12 @@ final class TSAccessTests: XCTestCase {
         try JSONObject.decode(Data(json.utf8))
     }
 
-    private func assertServeConflict(_ json: String, authority: String = "new-mac.tail12345.ts.net:7443", file: StaticString = #filePath, line: UInt = #line) throws {
+    private func assertServeConflict(_ json: String, authority: String = "new-mac.tail12345.ts.net:7543", file: StaticString = #filePath, line: UInt = #line) throws {
         let config = try decodeServeJSON(json)
         XCTAssertThrowsError(try TSAccess.evaluateServeConfig(config, authority: authority), file: file, line: line) { error in
             XCTAssertEqual(
                 error.localizedDescription,
-                "Tailscale port 7443 already serves a different application.",
+                "Tailscale port 7543 already serves a different application.",
                 file: file,
                 line: line
             )
@@ -634,17 +634,17 @@ final class TSAccessTests: XCTestCase {
     }
 
     func testEvaluateServeConfigAcceptsCurrentAndStaleOwnMappings() throws {
-        let authority = "new-mac.tail12345.ts.net:7443"
+        let authority = "new-mac.tail12345.ts.net:7543"
 
         let empty = try decodeServeJSON("{}")
         XCTAssertEqual(try TSAccess.evaluateServeConfig(empty, authority: authority), .needsConfigure)
 
         let current127 = try decodeServeJSON("""
         {
-          "TCP": { "7443": { "HTTPS": true } },
+          "TCP": { "7543": { "HTTPS": true } },
           "Web": {
-            "new-mac.tail12345.ts.net:7443": {
-              "Handlers": { "/": { "Proxy": "http://127.0.0.1:17581" } }
+            "new-mac.tail12345.ts.net:7543": {
+              "Handlers": { "/": { "Proxy": "http://127.0.0.1:17681" } }
             },
             "new-mac.tail12345.ts.net:443": {
               "Handlers": { "/": { "Proxy": "http://127.0.0.1:8080" } }
@@ -656,10 +656,10 @@ final class TSAccessTests: XCTestCase {
 
         let currentLocalhost = try decodeServeJSON("""
         {
-          "TCP": { "7443": { "HTTPS": true } },
+          "TCP": { "7543": { "HTTPS": true } },
           "Web": {
-            "new-mac.tail12345.ts.net:7443": {
-              "Handlers": { "/": { "Proxy": "http://localhost:17581" } }
+            "new-mac.tail12345.ts.net:7543": {
+              "Handlers": { "/": { "Proxy": "http://localhost:17681" } }
             }
           }
         }
@@ -668,10 +668,10 @@ final class TSAccessTests: XCTestCase {
 
         let renamedStaleOnly = try decodeServeJSON("""
         {
-          "TCP": { "7443": { "HTTPS": true } },
+          "TCP": { "7543": { "HTTPS": true } },
           "Web": {
-            "old-mac.tail12345.ts.net:7443": {
-              "Handlers": { "/": { "Proxy": "http://127.0.0.1:17581" } }
+            "old-mac.tail12345.ts.net:7543": {
+              "Handlers": { "/": { "Proxy": "http://127.0.0.1:17681" } }
             }
           }
         }
@@ -680,13 +680,13 @@ final class TSAccessTests: XCTestCase {
 
         let currentAndStale = try decodeServeJSON("""
         {
-          "TCP": { "7443": { "HTTPS": true } },
+          "TCP": { "7543": { "HTTPS": true } },
           "Web": {
-            "old-mac.tail12345.ts.net:7443": {
-              "Handlers": { "/": { "Proxy": "http://127.0.0.1:17581" } }
+            "old-mac.tail12345.ts.net:7543": {
+              "Handlers": { "/": { "Proxy": "http://127.0.0.1:17681" } }
             },
-            "new-mac.tail12345.ts.net:7443": {
-              "Handlers": { "/": { "Proxy": "http://127.0.0.1:17581" } }
+            "new-mac.tail12345.ts.net:7543": {
+              "Handlers": { "/": { "Proxy": "http://127.0.0.1:17681" } }
             }
           }
         }
@@ -697,9 +697,9 @@ final class TSAccessTests: XCTestCase {
     func testEvaluateServeConfigRejectsForeignMixedAndRawTCPConflicts() throws {
         try assertServeConflict("""
         {
-          "TCP": { "7443": { "HTTPS": true } },
+          "TCP": { "7543": { "HTTPS": true } },
           "Web": {
-            "old-mac.tail12345.ts.net:7443": {
+            "old-mac.tail12345.ts.net:7543": {
               "Handlers": { "/": { "Proxy": "http://127.0.0.1:8080" } }
             }
           }
@@ -708,11 +708,11 @@ final class TSAccessTests: XCTestCase {
 
         try assertServeConflict("""
         {
-          "TCP": { "7443": { "HTTPS": true } },
+          "TCP": { "7543": { "HTTPS": true } },
           "Web": {
-            "old-mac.tail12345.ts.net:7443": {
+            "old-mac.tail12345.ts.net:7543": {
               "Handlers": {
-                "/": { "Proxy": "http://127.0.0.1:17581" },
+                "/": { "Proxy": "http://127.0.0.1:17681" },
                 "/api": { "Proxy": "http://127.0.0.1:9000" }
               }
             }
@@ -722,10 +722,10 @@ final class TSAccessTests: XCTestCase {
 
         try assertServeConflict("""
         {
-          "TCP": { "7443": { "HTTPS": true } },
+          "TCP": { "7543": { "HTTPS": true } },
           "Web": {
-            "old-mac.tail12345.ts.net:7443": {
-              "Handlers": { "/app": { "Proxy": "http://127.0.0.1:17581" } }
+            "old-mac.tail12345.ts.net:7543": {
+              "Handlers": { "/app": { "Proxy": "http://127.0.0.1:17681" } }
             }
           }
         }
@@ -733,9 +733,9 @@ final class TSAccessTests: XCTestCase {
 
         try assertServeConflict("""
         {
-          "TCP": { "7443": { "HTTPS": true } },
+          "TCP": { "7543": { "HTTPS": true } },
           "Web": {
-            "old-mac.tail12345.ts.net:7443": {
+            "old-mac.tail12345.ts.net:7543": {
               "Handlers": { "/": { "Path": "/var/www" } }
             }
           }
@@ -744,25 +744,25 @@ final class TSAccessTests: XCTestCase {
 
         try assertServeConflict("""
         {
-          "TCP": { "7443": { "TCPForward": "127.0.0.1:17581" } }
+          "TCP": { "7543": { "TCPForward": "127.0.0.1:17681" } }
         }
         """)
 
         try assertServeConflict("""
         {
-          "TCP": { "7443": { "HTTPS": true } },
+          "TCP": { "7543": { "HTTPS": true } },
           "Web": {}
         }
         """)
 
         try assertServeConflict("""
         {
-          "TCP": { "7443": { "HTTPS": true } },
+          "TCP": { "7543": { "HTTPS": true } },
           "Web": {
-            "new-mac.tail12345.ts.net:7443": {
-              "Handlers": { "/": { "Proxy": "http://127.0.0.1:17581" } }
+            "new-mac.tail12345.ts.net:7543": {
+              "Handlers": { "/": { "Proxy": "http://127.0.0.1:17681" } }
             },
-            "other-mac.tail12345.ts.net:7443": {
+            "other-mac.tail12345.ts.net:7543": {
               "Handlers": { "/": { "Proxy": "http://127.0.0.1:9000" } }
             }
           }
@@ -770,15 +770,15 @@ final class TSAccessTests: XCTestCase {
         """)
 
         for funnelJSON in [
-            #"{ "AllowFunnel": { "new-mac.tail12345.ts.net:7443": true } }"#,
-            #"{ "AllowFunnel": { "old-mac.tail12345.ts.net:7443": true } }"#,
-            #"{ "AllowFunnel": { "old-mac.tail12345.ts.net:7443": true }, "TCP": { "7443": { "HTTPS": true } }, "Web": { "old-mac.tail12345.ts.net:7443": { "Handlers": { "/": { "Proxy": "http://127.0.0.1:17581" } } } } }"#
+            #"{ "AllowFunnel": { "new-mac.tail12345.ts.net:7543": true } }"#,
+            #"{ "AllowFunnel": { "old-mac.tail12345.ts.net:7543": true } }"#,
+            #"{ "AllowFunnel": { "old-mac.tail12345.ts.net:7543": true }, "TCP": { "7543": { "HTTPS": true } }, "Web": { "old-mac.tail12345.ts.net:7543": { "Handlers": { "/": { "Proxy": "http://127.0.0.1:17681" } } } } }"#
         ] {
             let cfg = try decodeServeJSON(funnelJSON)
-            XCTAssertThrowsError(try TSAccess.evaluateServeConfig(cfg, authority: "new-mac.tail12345.ts.net:7443")) { error in
+            XCTAssertThrowsError(try TSAccess.evaluateServeConfig(cfg, authority: "new-mac.tail12345.ts.net:7543")) { error in
                 XCTAssertEqual(
                     error.localizedDescription,
-                    "Tailscale port 7443 is public. TailRemote requires a private Serve route."
+                    "Tailscale port 7543 is public. EasyRemote requires a private Serve route."
                 )
             }
         }

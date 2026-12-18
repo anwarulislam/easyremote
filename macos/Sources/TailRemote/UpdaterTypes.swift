@@ -45,7 +45,7 @@ struct UpdateManifest: Sendable {
         let rawVersion = (dict["version"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines)
         let topVersion = rawVersion?.isEmpty == false ? rawVersion : nil
         guard let rawPlatforms = dict["platforms"] as? [String: Any] else {
-            throw NSError(domain: "TailRemoteUpdater", code: 1, userInfo: [
+            throw NSError(domain: "EasyRemoteUpdater", code: 1, userInfo: [
                 NSLocalizedDescriptionKey: "Invalid update manifest."
             ])
         }
@@ -54,7 +54,7 @@ struct UpdateManifest: Sendable {
             if let obj = v as? [String: Any], let asset = PlatformAsset(dictionary: obj) { parsedPlatforms[k] = asset }
         }
         guard topVersion != nil || parsedPlatforms.values.contains(where: { $0.version != nil }) else {
-            throw NSError(domain: "TailRemoteUpdater", code: 1, userInfo: [
+            throw NSError(domain: "EasyRemoteUpdater", code: 1, userInfo: [
                 NSLocalizedDescriptionKey: "Invalid update manifest."
             ])
         }
@@ -125,7 +125,7 @@ enum SemVer {
 }
 
 struct InstalledAppBundle: Equatable, Sendable {
-    static let expectedBundleIdentifier = "com.reddawn.tailremote"
+    static let expectedBundleIdentifier = "bd.anwar.easyremote"
     static let expectedPackageType = "APPL"
 
     let bundleURL: URL

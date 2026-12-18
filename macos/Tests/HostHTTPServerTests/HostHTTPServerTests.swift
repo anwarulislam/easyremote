@@ -2,7 +2,7 @@ import CryptoKit
 import Darwin
 import Foundation
 import XCTest
-@testable import TailRemote
+@testable import EasyRemote
 
 func digest(_ data: Data) -> String {
     SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
@@ -27,7 +27,7 @@ final class HostHTTPServerTests: XCTestCase {
     private let index = Data("<!doctype html><title>HTTP contract fixture</title>".utf8)
 
     override func setUp() async throws {
-        root = FileManager.default.temporaryDirectory.appendingPathComponent("TailRemote-contract-\(UUID())")
+        root = FileManager.default.temporaryDirectory.appendingPathComponent("EasyRemote-contract-\(UUID())")
         uploads = root.appendingPathComponent("uploads")
         try FileManager.default.createDirectory(at: uploads, withIntermediateDirectories: true)
         let webRoot = root.appendingPathComponent("Web")
@@ -336,21 +336,21 @@ final class HostHTTPServerTests: XCTestCase {
     }
 
     func testLoopbackHostOriginAndFunnelSecurity() async throws {
-        await server.setRemoteURL(URL(string: "https://host.tailnet.test:7443"))
+        await server.setRemoteURL(URL(string: "https://host.tailnet.test:7543"))
         XCTAssertEqual(try request(headers: ["Tailscale-Funnel-Request": "true"]).status, 403)
         XCTAssertEqual(try request(headers: ["Host": "unknown.test"]).status, 403)
         XCTAssertEqual(try request(headers: ["Host": "unknown.test", "X-Forwarded-For": "100.64.0.9"]).status, 403)
-        XCTAssertEqual(try request(headers: ["Host": "host.tailnet.test:7443"]).status, 403)
-        let accepted = try request("/api/state", headers: ["host": "host.tailnet.test:7443", "x-forwarded-for": "100.64.0.9"])
+        XCTAssertEqual(try request(headers: ["Host": "host.tailnet.test:7543"]).status, 403)
+        let accepted = try request("/api/state", headers: ["host": "host.tailnet.test:7543", "x-forwarded-for": "100.64.0.9"])
         XCTAssertEqual(accepted.status, 200)
         XCTAssertEqual(accepted.json["clientIP"] as? String, "100.64.0.9")
         XCTAssertEqual(accepted.json["local"] as? Bool, false)
         XCTAssertEqual(try request("/api/offer", method: "POST", headers: [
-            "Host": "host.tailnet.test:7443", "X-Forwarded-For": "100.64.0.9",
-            "Origin": "https://host.tailnet.test:7443"
+            "Host": "host.tailnet.test:7543", "X-Forwarded-For": "100.64.0.9",
+            "Origin": "https://host.tailnet.test:7543"
         ]).status, 200)
         XCTAssertEqual(try request("/api/offer", method: "POST", headers: [
-            "Host": "host.tailnet.test:7443", "X-Forwarded-For": "100.64.0.9"
+            "Host": "host.tailnet.test:7543", "X-Forwarded-For": "100.64.0.9"
         ]).status, 403)
         for badOrigin in [[:], ["Origin": "http://attacker.test"]] {
             XCTAssertEqual(try request("/api/offer", method: "POST", headers: badOrigin).status, 403)
@@ -672,12 +672,12 @@ final class HostHTTPServerTests: XCTestCase {
     }
 
     func testDynamicAppleTouchIconRenderedFromIcns() async throws {
-        // Locate Packaging/TailRemote.icns relative to this test file.
+        // Locate Packaging/EasyRemote.icns relative to this test file.
         let icnsURL = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent() // HostHTTPServerTests
             .deletingLastPathComponent() // Tests
             .deletingLastPathComponent() // macos
-            .appendingPathComponent("Packaging/TailRemote.icns")
+            .appendingPathComponent("Packaging/EasyRemote.icns")
         XCTAssertTrue(FileManager.default.fileExists(atPath: icnsURL.path))
 
         let rendered = try XCTUnwrap(HostHTTPServer.renderAppleTouchIconPNG(from: icnsURL))

@@ -1,7 +1,7 @@
 import Darwin
 import Foundation
 import XCTest
-@testable import TailRemote
+@testable import EasyRemote
 
 final class DirectSameDeviceTests: XCTestCase {
     private var root: URL!
@@ -161,8 +161,8 @@ final class DirectSameDeviceTests: XCTestCase {
     func testHostControllerStatusAndOfferSameDeviceRules() async throws {
         let host = HostController()
         let token = "A3K9M7"
-        host.directConfig = DirectNetworkConfig(enabled: true, port: 7444, token: token)
-        host.access = TSAccess(url: URL(string: "https://mac.ts.net:7443")!, addresses: ["100.64.0.10"], peers: [])
+        host.directConfig = DirectNetworkConfig(enabled: true, port: 7544, token: token)
+        host.access = TSAccess(url: URL(string: "https://mac.ts.net:7543")!, addresses: ["100.64.0.10"], peers: [])
 
         var selfIPs = ["127.0.0.1", "::1", "::ffff:127.0.0.1"]
         selfIPs.append(contentsOf: DirectNetwork.interfaces().map(\.address))
@@ -171,7 +171,7 @@ final class DirectSameDeviceTests: XCTestCase {
             let statusResp = await host.handle(HostRequest(
                 method: "GET", path: "/api/status", body: Data(),
                 local: false, direct: true, directToken: token,
-                clientIP: ip, hostHeader: "\(ip):7444"
+                clientIP: ip, hostHeader: "\(ip):7544"
             ))
             XCTAssertEqual(statusResp.status, 200)
             let statusJSON = try parseJSON(statusResp.body)
@@ -183,7 +183,7 @@ final class DirectSameDeviceTests: XCTestCase {
             let offerResp = await host.handle(HostRequest(
                 method: "POST", path: "/api/offer", body: Data("{}".utf8),
                 local: false, direct: true, directToken: token,
-                clientIP: ip, hostHeader: "\(ip):7444"
+                clientIP: ip, hostHeader: "\(ip):7544"
             ))
             XCTAssertEqual(offerResp.status, 409, "self offer from \(ip) must return 409")
             let offerJSON = try parseJSON(offerResp.body)
@@ -196,7 +196,7 @@ final class DirectSameDeviceTests: XCTestCase {
         let badTokenResp = await host.handle(HostRequest(
             method: "POST", path: "/api/offer", body: Data("{}".utf8),
             local: false, direct: true, directToken: "WRONG1",
-            clientIP: "127.0.0.1", hostHeader: "127.0.0.1:7444"
+            clientIP: "127.0.0.1", hostHeader: "127.0.0.1:7544"
         ))
         XCTAssertEqual(badTokenResp.status, 401)
 
@@ -204,7 +204,7 @@ final class DirectSameDeviceTests: XCTestCase {
         let remoteStatus = await host.handle(HostRequest(
             method: "GET", path: "/api/status", body: Data(),
             local: false, direct: true, directToken: token,
-            clientIP: "203.0.113.5", hostHeader: "192.168.1.10:7444"
+            clientIP: "203.0.113.5", hostHeader: "192.168.1.10:7544"
         ))
         XCTAssertEqual(remoteStatus.status, 200)
         let remoteStatusJSON = try parseJSON(remoteStatus.body)
@@ -214,7 +214,7 @@ final class DirectSameDeviceTests: XCTestCase {
         let remoteOffer = await host.handle(HostRequest(
             method: "POST", path: "/api/offer", body: Data("{}".utf8),
             local: false, direct: true, directToken: token,
-            clientIP: "203.0.113.5", hostHeader: "192.168.1.10:7444"
+            clientIP: "203.0.113.5", hostHeader: "192.168.1.10:7544"
         ))
         XCTAssertEqual(remoteOffer.status, 400)
 
@@ -222,20 +222,20 @@ final class DirectSameDeviceTests: XCTestCase {
         let tsSelf = await host.handle(HostRequest(
             method: "GET", path: "/api/status", body: Data(),
             local: false, direct: false, directToken: nil,
-            clientIP: "100.64.0.10", hostHeader: "mac.ts.net:7443"
+            clientIP: "100.64.0.10", hostHeader: "mac.ts.net:7543"
         ))
         XCTAssertEqual(try parseJSON(tsSelf.body)["sameDevice"] as? Bool, true)
 
         let tsRemote = await host.handle(HostRequest(
             method: "GET", path: "/api/status", body: Data(),
             local: false, direct: false, directToken: nil,
-            clientIP: "100.64.0.99", hostHeader: "mac.ts.net:7443"
+            clientIP: "100.64.0.99", hostHeader: "mac.ts.net:7543"
         ))
         XCTAssertEqual(try parseJSON(tsRemote.body)["sameDevice"] as? Bool, false)
     }
 
     func testTCPDirectServerIgnoresSpoofedForwardingHeaders() async throws {
-        root = FileManager.default.temporaryDirectory.appendingPathComponent("TailRemote-same-device-\(UUID())")
+        root = FileManager.default.temporaryDirectory.appendingPathComponent("EasyRemote-same-device-\(UUID())")
         let webRoot = root.appendingPathComponent("web")
         try FileManager.default.createDirectory(at: webRoot, withIntermediateDirectories: true)
         try Data("<!doctype html><html><head></head><body><script></script></body></html>".utf8)

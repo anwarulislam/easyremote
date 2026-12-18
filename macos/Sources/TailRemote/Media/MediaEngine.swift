@@ -110,7 +110,7 @@ final class MediaEngine {
             if activity == nil {
                 activity = ProcessInfo.processInfo.beginActivity(
                     options: [.userInitiated, .latencyCritical],
-                    reason: "Active TailRemote remote desktop session"
+                    reason: "Active EasyRemote remote desktop session"
                 )
             }
         }
@@ -120,11 +120,11 @@ final class MediaEngine {
         if let backend {
             self.backend = backend
         } else {
-            #if !TAILREMOTE_RELEASE_APP
+            #if !EASYREMOTE_RELEASE_APP
             do {
                 self.backend = try MediaTransportRegistry.makeBackend()
             } catch {
-                NSLog("TailRemote: %@; falling back to 'tailrtc'.", error.localizedDescription)
+                NSLog("EasyRemote: %@; falling back to 'tailrtc'.", error.localizedDescription)
                 self.backend = TailRTCBackend(useSystemAudioCapture: true)
             }
             #else
@@ -190,7 +190,7 @@ final class MediaEngine {
         let id = UUID().uuidString
         let transport = try backend.makeSession()
         let capture = MediaCapture(transport: transport)
-        #if !TAILREMOTE_RELEASE_APP
+        #if !EASYREMOTE_RELEASE_APP
         if trace, FrameTrace.directory != nil {
             capture.trace = FrameTrace(file: id + ".capture.csv", columns: "ptsMs,callbackMs,returnedMs,status,displayMs")
         }
@@ -222,9 +222,9 @@ final class MediaEngine {
             guard sessions[id] != nil else { throw MediaError("Session closed.") }
 
             // Reproducible comparison arm. User sessions use WebRTC's live estimate.
-            #if !TAILREMOTE_RELEASE_APP
+            #if !EASYREMOTE_RELEASE_APP
             let fixedRateBps: Int? = capture.trace != nil &&
-                ProcessInfo.processInfo.environment["TAILREMOTE_BENCHMARK_RATE"] == "fixed-6m" ? 6_000_000 : nil
+                ProcessInfo.processInfo.environment["EASYREMOTE_BENCHMARK_RATE"] == "fixed-6m" ? 6_000_000 : nil
             #else
             let fixedRateBps: Int? = nil
             #endif
@@ -315,7 +315,7 @@ final class MediaEngine {
 
     func stats(sessionID: String) async -> [String: Any]? {
         guard let session = sessions[sessionID] else { return nil }
-        #if !TAILREMOTE_RELEASE_APP
+        #if !EASYREMOTE_RELEASE_APP
         let includeExtended = session.capture.trace != nil
         #else
         let includeExtended = false
@@ -326,7 +326,7 @@ final class MediaEngine {
            let path = TSAccess.connectionPath(for: viewerID, fallback: session.viewer?.networkPath) {
             result["networkPath"] = path
         }
-        #if !TAILREMOTE_RELEASE_APP
+        #if !EASYREMOTE_RELEASE_APP
         if includeExtended {
             result["hostMonoMs"] = FrameTrace.nowMs
             result["hostWallMs"] = Date().timeIntervalSince1970 * 1000
@@ -574,7 +574,7 @@ private final class ActiveSession {
             Task { @MainActor in
                 try? await stream.stopCapture()
                 capture.removeOutput(from: stream)
-                #if !TAILREMOTE_RELEASE_APP
+                #if !EASYREMOTE_RELEASE_APP
                 capture.trace?.flush()
                 #endif
             }

@@ -108,17 +108,17 @@ extension AppLanguage {
 
     private static let rawTables: [(String, String)] = [
         ("en", """
-        TailRemote · Local
-        TailRemote · {count} connected
+        EasyRemote · Local
+        EasyRemote · {count} connected
         Looking for desktops…
-        No other TailRemote desktops online
+        No other EasyRemote desktops online
         {name} · Controlling this Mac
         {name} · Unavailable
-        Open TailRemote…
+        Open EasyRemote…
         Connect to Tailscale
         Check for Updates…
         Update Available (v{version})…
-        Quit TailRemote
+        Quit EasyRemote
         {count} connected
         Ready
         Setup needed
@@ -144,12 +144,12 @@ extension AppLanguage {
         Click to change port
         Direct Network Port
         Apply
-        1024-65535 (excluding 7443 and 17581)
-        Enter a port between 1024 and 65535 (not 7443 or 17581).
+        1024-65535 (excluding 7543 and 17681)
+        Enter a port between 1024 and 65535 (not 7543 or 17681).
         My Devices
         Looking for your other Macs…
         No other devices yet
-        Open TailRemote on another Mac to connect in one click, or scan the QR code above from your phone.
+        Open EasyRemote on another Mac to connect in one click, or scan the QR code above from your phone.
         Controlling this Mac
         Online
         Offline
@@ -163,7 +163,7 @@ extension AppLanguage {
         Verifying update…
         Installing & restarting…
         You’re up to date
-        TailRemote {version} is currently the newest version available.
+        EasyRemote {version} is currently the newest version available.
         OK
         Copy for AI
         Copied · Paste to AI
@@ -177,17 +177,17 @@ extension AppLanguage {
         {n}d ago
         """),
         ("zh-Hans", """
-        TailRemote · 仅本地
-        TailRemote · {count} 个已连接
+        EasyRemote · 仅本地
+        EasyRemote · {count} 个已连接
         正在查找设备…
-        暂无其他在线 TailRemote 设备
+        暂无其他在线 EasyRemote 设备
         {name} · 正在控制此 Mac
         {name} · 不可用
-        打开 TailRemote…
+        打开 EasyRemote…
         连接 Tailscale
         检查更新…
         发现新版本 (v{version})…
-        退出 TailRemote
+        退出 EasyRemote
         {count} 个已连接
         就绪
         待授权
@@ -213,12 +213,12 @@ extension AppLanguage {
         点击修改端口
         直连网络端口
         应用
-        1024-65535（不含 7443 与 17581）
-        请输入 1024 至 65535 之间的端口（不能为 7443 或 17581）。
+        1024-65535（不含 7543 与 17681）
+        请输入 1024 至 65535 之间的端口（不能为 7543 或 17681）。
         我的设备
         正在查找其他设备…
         暂无其他设备
-        在另一台电脑打开 TailRemote 即可一键连接，或用手机扫描上方二维码。
+        在另一台电脑打开 EasyRemote 即可一键连接，或用手机扫描上方二维码。
         正在控制此 Mac
         在线
         离线
@@ -232,7 +232,7 @@ extension AppLanguage {
         正在校验安装包…
         正在安装并重启…
         已是最新版本
-        TailRemote {version} 已是当前最新版本。
+        EasyRemote {version} 已是当前最新版本。
         好
         复制给 AI 排错
         已复制 · 粘贴给 AI
@@ -246,17 +246,17 @@ extension AppLanguage {
         {n} 天前
         """),
         ("zh-Hant", """
-        TailRemote · 僅本機
-        TailRemote · {count} 個已連線
+        EasyRemote · 僅本機
+        EasyRemote · {count} 個已連線
         正在搜尋裝置…
-        目前無其他線上 TailRemote 裝置
+        目前無其他線上 EasyRemote 裝置
         {name} · 正在控制此 Mac
         {name} · 無法使用
-        開啟 TailRemote…
+        開啟 EasyRemote…
         連線至 Tailscale
         檢查更新…
         有新版本可用 (v{version})…
-        結束 TailRemote
+        結束 EasyRemote
         {count} 個已連線
         就緒
         待授權
@@ -282,12 +282,12 @@ extension AppLanguage {
         點擊變更連接埠
         直連網路連接埠
         套用
-        1024-65535（不含 7443 與 17581）
-        請輸入 1024 至 65535 之間的連接埠（不可為 7443 或 17581）。
+        1024-65535（不含 7543 與 17681）
+        請輸入 1024 至 65535 之間的連接埠（不可為 7543 或 17681）。
         我的裝置
         正在搜尋其他裝置…
         尚無其他裝置
-        在另一台電腦開啟 TailRemote 即可一鍵連線，或用手機掃描上方 QR 碼。
+        在另一台電腦開啟 EasyRemote 即可一鍵連線，或用手機掃描上方 QR 碼。
         正在控制此 Mac
         線上
         離線
@@ -301,7 +301,7 @@ extension AppLanguage {
         正在驗證更新…
         正在安裝並重新啟動…
         已是最新版本
-        TailRemote {version} 已是目前最新版本。
+        EasyRemote {version} 已是目前最新版本。
         好
         複製給 AI 排錯
         已複製 · 貼給 AI
@@ -315,17 +315,17 @@ extension AppLanguage {
         {n} 天前
         """),
         ("ja", """
-        TailRemote · ローカル
-        TailRemote · {count} 件接続中
+        EasyRemote · ローカル
+        EasyRemote · {count} 件接続中
         デバイスを検索中…
-        他にオンラインの TailRemote デバイスはありません
+        他にオンラインの EasyRemote デバイスはありません
         {name} · この Mac を操作中
         {name} · 利用不可
-        TailRemote を開く…
+        EasyRemote を開く…
         Tailscale に接続
         アップデートを確認…
         アップデートあり (v{version})…
-        TailRemote を終了
+        EasyRemote を終了
         {count} 件接続中
         準備完了
         設定が必要
@@ -351,12 +351,12 @@ extension AppLanguage {
         クリックしてポートを変更
         ダイレクトネットワークポート
         適用
-        1024-65535（7443 と 17581 を除く）
-        1024〜65535 のポートを入力してください（7443・17581 は不可）。
+        1024-65535（7543 と 17681 を除く）
+        1024〜65535 のポートを入力してください（7543・17681 は不可）。
         マイデバイス
         他のデバイスを検索中…
         他のデバイスがまだありません
-        別の Mac で TailRemote を開いてワンクリック接続するか、上の QR コードをスキャンしてください。
+        別の Mac で EasyRemote を開いてワンクリック接続するか、上の QR コードをスキャンしてください。
         この Mac を操作中
         オンライン
         オフライン
@@ -370,7 +370,7 @@ extension AppLanguage {
         アップデートを検証中…
         インストールして再起動中…
         最新バージョンです
-        TailRemote {version} は現在最新です。
+        EasyRemote {version} は現在最新です。
         OK
         AI にコピーして診断
         コピー済み · AI に貼り付け
@@ -384,17 +384,17 @@ extension AppLanguage {
         {n}日前
         """),
         ("ko", """
-        TailRemote · 로컬
-        TailRemote · {count}개 연결됨
+        EasyRemote · 로컬
+        EasyRemote · {count}개 연결됨
         데스크톱 검색 중…
-        온라인 상태인 다른 TailRemote 기기가 없습니다
+        온라인 상태인 다른 EasyRemote 기기가 없습니다
         {name} · 이 Mac 제어 중
         {name} · 사용 불가
-        TailRemote 열기…
+        EasyRemote 열기…
         Tailscale 연결
         업데이트 확인…
         업데이트 가능 (v{version})…
-        TailRemote 종료
+        EasyRemote 종료
         {count}개 연결됨
         준비됨
         설정 필요
@@ -420,12 +420,12 @@ extension AppLanguage {
         클릭하여 포트 변경
         직접 네트워크 포트
         적용
-        1024-65535 (7443, 17581 제외)
-        1024~65535 사이의 포트를 입력하세요 (7443, 17581 제외).
+        1024-65535 (7543, 17681 제외)
+        1024~65535 사이의 포트를 입력하세요 (7543, 17681 제외).
         내 기기
         다른 Mac 검색 중…
         다른 기기가 아직 없습니다
-        다른 Mac에서 TailRemote를 열어 원클릭으로 연결하거나 위 QR 코드를 스캔하세요.
+        다른 Mac에서 EasyRemote를 열어 원클릭으로 연결하거나 위 QR 코드를 스캔하세요.
         이 Mac 제어 중
         온라인
         오프라인
@@ -439,7 +439,7 @@ extension AppLanguage {
         업데이트 확인 중…
         설치 및 재시작 중…
         최신 버전입니다
-        TailRemote {version}은(는) 현재 최신 버전입니다.
+        EasyRemote {version}은(는) 현재 최신 버전입니다.
         확인
         AI에 복사하여 해결
         복사됨 · AI에 붙여넣기
@@ -453,17 +453,17 @@ extension AppLanguage {
         {n}일 전
         """),
         ("de", """
-        TailRemote · Lokal
-        TailRemote · {count} verbunden
+        EasyRemote · Lokal
+        EasyRemote · {count} verbunden
         Suche Desktops…
-        Keine weiteren TailRemote-Geräte online
+        Keine weiteren EasyRemote-Geräte online
         {name} · Steuert diesen Mac
         {name} · Nicht verfügbar
-        TailRemote öffnen…
+        EasyRemote öffnen…
         Mit Tailscale verbinden
         Nach Updates suchen…
         Update verfügbar (v{version})…
-        TailRemote beenden
+        EasyRemote beenden
         {count} verbunden
         Bereit
         Einrichtung
@@ -489,12 +489,12 @@ extension AppLanguage {
         Klicken zum Ändern des Ports
         Direct-Network-Port
         Anwenden
-        1024-65535 (ohne 7443 und 17581)
-        Gib einen Port zwischen 1024 und 65535 ein (nicht 7443 oder 17581).
+        1024-65535 (ohne 7543 und 17681)
+        Gib einen Port zwischen 1024 und 65535 ein (nicht 7543 oder 17681).
         Meine Geräte
         Suche nach anderen Macs…
         Noch keine anderen Geräte
-        Öffnen Sie TailRemote auf einem anderen Mac oder scannen Sie den QR-Code oben.
+        Öffnen Sie EasyRemote auf einem anderen Mac oder scannen Sie den QR-Code oben.
         Steuert diesen Mac
         Online
         Offline
@@ -508,7 +508,7 @@ extension AppLanguage {
         Überprüfe Update…
         Installiere & starte neu…
         Aktuell
-        TailRemote {version} ist die neueste Version.
+        EasyRemote {version} ist die neueste Version.
         OK
         Für KI kopieren
         Kopiert · In KI einfügen
@@ -522,17 +522,17 @@ extension AppLanguage {
         vor {n} T.
         """),
         ("fr", """
-        TailRemote · Local
-        TailRemote · {count} connecté(s)
+        EasyRemote · Local
+        EasyRemote · {count} connecté(s)
         Recherche d’appareils…
-        Aucun autre appareil TailRemote en ligne
+        Aucun autre appareil EasyRemote en ligne
         {name} · Contrôle ce Mac
         {name} · Indisponible
-        Ouvrir TailRemote…
+        Ouvrir EasyRemote…
         Se connecter à Tailscale
         Rechercher des mises à jour…
         Mise à jour disponible (v{version})…
-        Quitter TailRemote
+        Quitter EasyRemote
         {count} connecté(s)
         Prêt
         Configuration
@@ -558,12 +558,12 @@ extension AppLanguage {
         Cliquer pour modifier le port
         Port du réseau direct
         Appliquer
-        1024-65535 (hors 7443 et 17581)
-        Saisissez un port entre 1024 et 65535 (hors 7443 et 17581).
+        1024-65535 (hors 7543 et 17681)
+        Saisissez un port entre 1024 et 65535 (hors 7543 et 17681).
         Mes appareils
         Recherche d’autres Mac…
         Aucun autre appareil
-        Ouvrez TailRemote sur un autre Mac ou scannez le QR code ci-dessus.
+        Ouvrez EasyRemote sur un autre Mac ou scannez le QR code ci-dessus.
         Contrôle ce Mac
         En ligne
         Hors ligne
@@ -577,7 +577,7 @@ extension AppLanguage {
         Vérification…
         Installation et redémarrage…
         À jour
-        TailRemote {version} est la dernière version disponible.
+        EasyRemote {version} est la dernière version disponible.
         OK
         Copier pour l’IA
         Copié · Coller dans l’IA
@@ -591,17 +591,17 @@ extension AppLanguage {
         il y a {n} j
         """),
         ("es", """
-        TailRemote · Local
-        TailRemote · {count} conectado(s)
+        EasyRemote · Local
+        EasyRemote · {count} conectado(s)
         Buscando equipos…
-        No hay otros equipos TailRemote en línea
+        No hay otros equipos EasyRemote en línea
         {name} · Controlando este Mac
         {name} · No disponible
-        Abrir TailRemote…
+        Abrir EasyRemote…
         Conectar a Tailscale
         Buscar actualizaciones…
         Actualización disponible (v{version})…
-        Salir de TailRemote
+        Salir de EasyRemote
         {count} conectado(s)
         Listo
         Configuración
@@ -627,12 +627,12 @@ extension AppLanguage {
         Haz clic para cambiar el puerto
         Puerto de red directa
         Aplicar
-        1024-65535 (excepto 7443 y 17581)
-        Introduce un puerto entre 1024 y 65535 (no 7443 ni 17581).
+        1024-65535 (excepto 7543 y 17681)
+        Introduce un puerto entre 1024 y 65535 (no 7543 ni 17681).
         Mis dispositivos
         Buscando otros Mac…
         Aún no hay otros dispositivos
-        Abre TailRemote en otro Mac o escanea el código QR de arriba con tu teléfono.
+        Abre EasyRemote en otro Mac o escanea el código QR de arriba con tu teléfono.
         Controlando este Mac
         En línea
         Sin conexión
@@ -646,7 +646,7 @@ extension AppLanguage {
         Verificando actualización…
         Instalando y reiniciando…
         Estás al día
-        TailRemote {version} es la versión más reciente.
+        EasyRemote {version} es la versión más reciente.
         Aceptar
         Copiar para IA
         Copiado · Pegar en IA
@@ -660,17 +660,17 @@ extension AppLanguage {
         hace {n} d
         """),
         ("pt", """
-        TailRemote · Local
-        TailRemote · {count} conectado(s)
+        EasyRemote · Local
+        EasyRemote · {count} conectado(s)
         Procurando computadores…
-        Nenhum outro computador TailRemote online
+        Nenhum outro computador EasyRemote online
         {name} · Controlando este Mac
         {name} · Indisponível
-        Abrir TailRemote…
+        Abrir EasyRemote…
         Conectar ao Tailscale
         Verificar atualizações…
         Atualização disponível (v{version})…
-        Sair do TailRemote
+        Sair do EasyRemote
         {count} conectado(s)
         Pronto
         Configurar
@@ -696,12 +696,12 @@ extension AppLanguage {
         Clique para alterar a porta
         Porta de rede direta
         Aplicar
-        1024-65535 (exceto 7443 e 17581)
-        Digite uma porta entre 1024 e 65535 (não 7443 nem 17581).
+        1024-65535 (exceto 7543 e 17681)
+        Digite uma porta entre 1024 e 65535 (não 7543 nem 17681).
         Meus dispositivos
         Procurando seus outros Macs…
         Nenhum outro dispositivo ainda
-        Abra o TailRemote em outro Mac para conectar com um clique, ou escaneie o código QR acima.
+        Abra o EasyRemote em outro Mac para conectar com um clique, ou escaneie o código QR acima.
         Controlando este Mac
         Online
         Offline
@@ -715,7 +715,7 @@ extension AppLanguage {
         Verificando atualização…
         Instalando e reiniciando…
         Você está atualizado
-        TailRemote {version} já é a versão mais recente.
+        EasyRemote {version} já é a versão mais recente.
         OK
         Copiar para IA
         Copiado · Colar na IA

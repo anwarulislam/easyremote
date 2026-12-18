@@ -57,7 +57,7 @@ struct MediaTransportSessionSnapshot {
     let fps: Double?
 }
 
-/// Minimal zero-overhead transport session boundary between TailRemote's session/capture/UI
+/// Minimal zero-overhead transport session boundary between EasyRemote's session/capture/UI
 /// orchestration and the underlying WebRTC transport engine.
 protocol MediaTransportSession: AnyObject {
     @MainActor var hasAudio: Bool { get }
@@ -105,7 +105,7 @@ protocol MediaTransportBackend: AnyObject {
     @MainActor func makeSession() throws -> any MediaTransportSession
 }
 
-#if !TAILREMOTE_RELEASE_APP
+#if !EASYREMOTE_RELEASE_APP
 enum MediaTransportRegistry {
     typealias BackendFactory = (_ useSystemAudioCapture: Bool) -> any MediaTransportBackend
 
@@ -131,7 +131,7 @@ enum MediaTransportRegistry {
     static func configuredKind(
         environment: [String: String] = ProcessInfo.processInfo.environment
     ) -> MediaTransportBackendKind {
-        guard let raw = environment["TAILREMOTE_MEDIA_BACKEND"]?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased(),
+        guard let raw = environment["EASYREMOTE_MEDIA_BACKEND"]?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased(),
               !raw.isEmpty else {
             return .tailrtc
         }

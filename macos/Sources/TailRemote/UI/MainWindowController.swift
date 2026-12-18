@@ -64,7 +64,7 @@ final class MainWindowController: NSObject {
                 self?.fitWindowHeight(to: desiredHeight)
             }
             let win = HubWindow(contentViewController: controller)
-            win.title = "TailRemote"
+            win.title = "EasyRemote"
             win.titleVisibility = .hidden
             win.titlebarAppearsTransparent = true
             win.titlebarSeparatorStyle = .none
@@ -86,7 +86,7 @@ final class MainWindowController: NSObject {
             window = win
             fitWindowHeight(to: controller.naturalContentHeight())
         }
-        #if !TAILREMOTE_RELEASE_APP || TAILREMOTE_UI_TEST
+        #if !EASYREMOTE_RELEASE_APP || EASYREMOTE_UI_TEST
         let uiTestMode = UITestHarness.isEnabled(CommandLine.arguments)
         #else
         let uiTestMode = false
@@ -113,7 +113,7 @@ final class MainWindowController: NSObject {
     }
 
     @objc private func windowDidBecomeKey(_ notification: Notification) {
-        #if !TAILREMOTE_RELEASE_APP || TAILREMOTE_UI_TEST
+        #if !EASYREMOTE_RELEASE_APP || EASYREMOTE_UI_TEST
         if UITestHarness.isEnabled(CommandLine.arguments) { return }
         #endif
         model.refreshLocal()
@@ -162,7 +162,7 @@ final class MainWindowController: NSObject {
         peerTimer?.invalidate()
         peerTimer = nil
         let closingWindow = notification.object as? NSWindow ?? window
-        // Hide Dock icon again once closed so TailRemote stays quietly in the menu bar.
+        // Hide Dock icon again once closed so EasyRemote stays quietly in the menu bar.
         DispatchQueue.main.async {
             let hasVisibleMainWindow = NSApp.windows.contains {
                 $0 !== closingWindow && $0.isVisible && $0.canBecomeMain && !($0 is NSPanel)

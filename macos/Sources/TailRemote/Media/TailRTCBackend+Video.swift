@@ -242,7 +242,7 @@ extension TailRTCSession {
             )
         }
         if (status != noErr || newSession == nil),
-           ProcessInfo.processInfo.environment["TAILREMOTE_ALLOW_SW_ENCODER"] == "1" {
+           ProcessInfo.processInfo.environment["EASYREMOTE_ALLOW_SW_ENCODER"] == "1" {
             newSession = nil
             status = VTCompressionSessionCreate(
                 allocator: nil,

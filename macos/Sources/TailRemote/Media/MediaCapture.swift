@@ -55,7 +55,7 @@ struct H264HighLevel {
 
 final class MediaCapture: NSObject, SCStreamOutput, SCStreamDelegate {
     private let transport: any MediaTransportSession
-    private let queue = DispatchQueue(label: "TailRemote.capture", qos: .userInteractive)
+    private let queue = DispatchQueue(label: "EasyRemote.capture", qos: .userInteractive)
     @MainActor private(set) var stream: SCStream?
     @MainActor private var config: SCStreamConfiguration?
     private var nativePixelSize = (width: 2, height: 2)
@@ -64,7 +64,7 @@ final class MediaCapture: NSObject, SCStreamOutput, SCStreamDelegate {
     private var maxSize: (width: Int, height: Int)?
     private var showCursor = false
     private(set) var displayID: CGDirectDisplayID = 0
-    #if !TAILREMOTE_RELEASE_APP
+    #if !EASYREMOTE_RELEASE_APP
     var trace: FrameTrace?
     #endif
     var didStop: (() -> Void)?
@@ -496,7 +496,7 @@ final class MediaCapture: NSObject, SCStreamOutput, SCStreamDelegate {
               let attachments = CMSampleBufferGetSampleAttachmentsArray(sample, createIfNecessary: false)
                 as? [[SCStreamFrameInfo: Any]], let status = attachments.first?[.status] as? Int else { return }
         let stamp = CMTimeConvertScale(sample.presentationTimeStamp, timescale: 1_000_000_000, method: .default)
-        #if !TAILREMOTE_RELEASE_APP
+        #if !EASYREMOTE_RELEASE_APP
         let entered = trace == nil ? 0 : FrameTrace.nowMs
         let displayed = trace.flatMap { _ in attachments.first?[.displayTime] as? UInt64 }
             .map { CMClockMakeHostTimeFromSystemUnits($0).seconds * 1000 } ?? 0
@@ -504,7 +504,7 @@ final class MediaCapture: NSObject, SCStreamOutput, SCStreamDelegate {
         switch SCFrameStatus(rawValue: status) {
         case .complete, .started:
             guard let image = sample.imageBuffer else {
-                #if !TAILREMOTE_RELEASE_APP
+                #if !EASYREMOTE_RELEASE_APP
                 trace?.append("\(Double(stamp.value) / 1_000_000),\(entered),0,\(status),\(displayed)")
                 #endif
                 return
@@ -513,7 +513,7 @@ final class MediaCapture: NSObject, SCStreamOutput, SCStreamDelegate {
             handleCapturedFrameLocked(image, timestampNs: stamp.value, forceKeyFrame: false)
         case .idle:
             guard stamp.value - lastSubmissionNs >= 250_000_000, let image = firstPictureBuffer else {
-                #if !TAILREMOTE_RELEASE_APP
+                #if !EASYREMOTE_RELEASE_APP
                 trace?.append("\(Double(stamp.value) / 1_000_000),\(entered),0,\(status),\(displayed)")
                 #endif
                 return
@@ -526,12 +526,12 @@ final class MediaCapture: NSObject, SCStreamOutput, SCStreamDelegate {
             cancelDropRetryTimerLocked()
             firstPictureBuffer = nil
             lastPixelBuffer = nil
-            #if !TAILREMOTE_RELEASE_APP
+            #if !EASYREMOTE_RELEASE_APP
             trace?.append("\(Double(stamp.value) / 1_000_000),\(entered),0,\(status),\(displayed)")
             #endif
             return
         }
-        #if !TAILREMOTE_RELEASE_APP
+        #if !EASYREMOTE_RELEASE_APP
         trace?.append("\(Double(stamp.value) / 1_000_000),\(entered),\(FrameTrace.nowMs),\(status),\(displayed)")
         #endif
     }

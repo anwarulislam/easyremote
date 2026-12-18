@@ -57,7 +57,7 @@ enum PeerDiscovery {
             guard let data,
                   (response as? HTTPURLResponse)?.statusCode == 200,
                   let dict = try? JSONObject.decode(data),
-                  dict["service"] as? String == "tailremote" else {
+                  dict["service"] as? String == "easyremote" else {
                 completion(nil)
                 return
             }
@@ -106,7 +106,7 @@ enum PeerDiscovery {
     ) -> DesktopPeer? {
         guard (response as? HTTPURLResponse)?.statusCode == 200,
               let dict = try? JSONObject.decode(data),
-              dict["service"] as? String == "tailremote",
+              dict["service"] as? String == "easyremote",
               let name = dict["name"] as? String else { return nil }
         let viewing = JSONObject.bool(dict, "viewing") ?? false
         let deviceType = dict["deviceType"] as? String

@@ -149,7 +149,7 @@ final class HubViewModel {
     }
     var shareTab: ShareTab = (UserDefaults.standard.string(forKey: "ShareTab") == "direct" ? .direct : .tailscale) {
         didSet {
-            #if !TAILREMOTE_RELEASE_APP || TAILREMOTE_UI_TEST
+            #if !EASYREMOTE_RELEASE_APP || EASYREMOTE_UI_TEST
             if !UITestHarness.isEnabled(CommandLine.arguments) {
                 UserDefaults.standard.set(shareTab == .direct ? "direct" : "tailscale", forKey: "ShareTab")
             }
@@ -447,7 +447,7 @@ final class HubViewModel {
                     self.directError = self.host.directError
                 }
             case .failure(let error):
-                NSLog("TailRemote Direct Network: %@", error.localizedDescription)
+                NSLog("EasyRemote Direct Network: %@", error.localizedDescription)
                 self.directError = error.localizedDescription
             }
             self.drainDirectEnabled()
@@ -457,7 +457,7 @@ final class HubViewModel {
     func rotateDirectToken() {
         host.updateDirect(rotateToken: true) { [weak self] result in
             if case .failure(let error) = result {
-                NSLog("TailRemote Direct Network: %@", error.localizedDescription)
+                NSLog("EasyRemote Direct Network: %@", error.localizedDescription)
             }
             self?.refreshLocal()
         }
@@ -536,7 +536,7 @@ final class HubViewModel {
                 if enabled { try SMAppService.mainApp.register() }
                 else { try await SMAppService.mainApp.unregister() }
             } catch {
-                NSLog("TailRemote login item: %@", error.localizedDescription)
+                NSLog("EasyRemote login item: %@", error.localizedDescription)
             }
             self.refreshLocal()
         }
@@ -548,7 +548,7 @@ final class HubViewModel {
             do {
                 try PrivilegedDaemonService.setEnabled(enabled)
             } catch {
-                NSLog("TailRemote daemon: %@", error.localizedDescription)
+                NSLog("EasyRemote daemon: %@", error.localizedDescription)
             }
             self.refreshLocal()
         }
@@ -629,7 +629,7 @@ final class HubViewModel {
                     DispatchQueue.main.asyncAfter(deadline: .now() + 4.0, execute: work)
                 case .failure(let error):
                     let raw = error.localizedDescription
-                    let key = (raw.contains("no online TailRemote peer") || raw.contains("Not on "))
+                    let key = (raw.contains("no online EasyRemote peer") || raw.contains("Not on "))
                         ? "devices.wakeNoRelay"
                         : "devices.wakeFailed"
                     let msg = AppLanguage.shared.t(key)

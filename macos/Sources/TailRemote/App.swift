@@ -5,16 +5,16 @@ import ServiceManagement
 
 @main
 @MainActor
-enum TailRemoteApp {
+enum EasyRemoteApp {
     static func main() {
         if CommandLine.arguments.contains("--daemon") {
             PrivilegedInputDaemon.run()
         }
-        if TailRemoteCLI.shouldHandle(CommandLine.arguments) {
-            TailRemoteCLI.run(CommandLine.arguments)
+        if EasyRemoteCLI.shouldHandle(CommandLine.arguments) {
+            EasyRemoteCLI.run(CommandLine.arguments)
         }
         if CommandLine.arguments.count == 1 {
-            TailRemoteCLI.activateExistingIfRunning()
+            EasyRemoteCLI.activateExistingIfRunning()
         }
         let app = NSApplication.shared
         let delegate = AppDelegate()
@@ -48,7 +48,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
-        #if !TAILREMOTE_RELEASE_APP || TAILREMOTE_UI_TEST
+        #if !EASYREMOTE_RELEASE_APP || EASYREMOTE_UI_TEST
         let uiTestMode = UITestHarness.isEnabled(CommandLine.arguments)
         #else
         let uiTestMode = false
@@ -58,14 +58,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             .paramDescriptor(forKeyword: AEKeyword(keyAEPropData))?.enumCodeValue == AEKeyword(keyAELaunchedAsLogInItem)
         statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
         statusItem.button?.image = Self.makeStatusBarIcon()
-        statusItem.button?.toolTip = "TailRemote"
+        statusItem.button?.toolTip = "EasyRemote"
         let menu = NSMenu()
         menu.delegate = self
         statusItem.menu = menu
         if !uiTestMode {
             shortcuts.onStatus = { [weak self] message, color in
                 self?.statusItem.button?.image = Self.makeStatusBarIcon(color)
-                self?.statusItem.button?.toolTip = "TailRemote — " + message
+                self?.statusItem.button?.toolTip = "EasyRemote — " + message
             }
             shortcuts.onDisable = { [weak self] in self?.disableShortcuts() }
             applyShortcutSettings()
@@ -80,7 +80,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 }
                 defaults.set(true, forKey: "ConfiguredLoginItem")
             } catch {
-                NSLog("TailRemote login item: %@", error.localizedDescription)
+                NSLog("EasyRemote login item: %@", error.localizedDescription)
             }
         }
 
@@ -125,11 +125,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             do { try await server.run() }
             catch {
                 startupError = error.localizedDescription
-                NSLog("TailRemote HTTP: %@", error.localizedDescription)
+                NSLog("EasyRemote HTTP: %@", error.localizedDescription)
             }
         }
         if !loginLaunch { showMainWindow(refreshPeers: false) }
-        #if !TAILREMOTE_RELEASE_APP || TAILREMOTE_UI_TEST
+        #if !EASYREMOTE_RELEASE_APP || EASYREMOTE_UI_TEST
         if uiTestMode {
             Task { @MainActor [weak self] in
                 guard let self else { return }
@@ -150,7 +150,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 if self.host.directConfig.enabled {
                     self.host.updateDirect(enabled: true) { [weak self] result in
                         if case .failure(let error) = result {
-                            NSLog("TailRemote Direct Network: %@", error.localizedDescription)
+                            NSLog("EasyRemote Direct Network: %@", error.localizedDescription)
                         } else {
                             self?.mainWindow?.model.refreshLocal()
                         }
@@ -180,7 +180,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     )
     private var wakeObserver: NSObjectProtocol?
     private var pathMonitor: NWPathMonitor?
-    private let pathMonitorQueue = DispatchQueue(label: "com.reddawn.tailremote.path-monitor", qos: .utility)
+    private let pathMonitorQueue = DispatchQueue(label: "bd.anwar.easyremote.path-monitor", qos: .utility)
     private var lastNetworkPathStatus: NWPath.Status?
 
     private func startTailnetObservers() {
@@ -231,7 +231,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     private func syncTailnetStatus(logErrors: Bool = false) async {
-        #if !TAILREMOTE_RELEASE_APP || TAILREMOTE_UI_TEST
+        #if !EASYREMOTE_RELEASE_APP || EASYREMOTE_UI_TEST
         if UITestHarness.isEnabled(CommandLine.arguments) { return }
         #endif
         if logErrors { logTailnetErrors = true }
@@ -254,7 +254,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             host.access = nil
             host.networkError = error.localizedDescription
             if logErrors {
-                NSLog("TailRemote Tailscale: %@", error.localizedDescription)
+                NSLog("EasyRemote Tailscale: %@", error.localizedDescription)
             }
         }
         mainWindow?.model.refreshLocal()
@@ -451,7 +451,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     private static func matchesViewerTitle(_ title: String, prefixes: [String]) -> Bool {
         let lower = title.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
-        guard lower.contains("tailremote") else { return false }
+        guard lower.contains("easyremote") else { return false }
         return prefixes.contains { lower.hasPrefix($0) }
     }
 
@@ -546,7 +546,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private func showBrowserError() {
         let alert = NSAlert()
         alert.messageText = "Couldn’t open the viewer"
-        alert.informativeText = "Choose a browser in the TailRemote menu bar under Viewer → Choose Browser…"
+        alert.informativeText = "Choose a browser in the EasyRemote menu bar under Viewer → Choose Browser…"
         alert.runModal()
     }
 
@@ -671,7 +671,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             guard let ctx = NSGraphicsContext.current?.cgContext else { return false }
             (color ?? NSColor.black).setFill()
             (color ?? NSColor.black).setStroke()
-            // Map official TailRemote icon geometry (combined bbox x:245.2..799, y:294.4..785)
+            // Map official EasyRemote icon geometry (combined bbox x:245.2..799, y:294.4..785)
             // cleanly into an 18x18pt monochrome menu bar template icon.
             let scale: CGFloat = 16.0 / 554.0
             let tx: CGFloat = 1.0 - 245.2 * scale
@@ -750,7 +750,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             return true
         }
         image.isTemplate = color == nil
-        image.accessibilityDescription = "TailRemote"
+        image.accessibilityDescription = "EasyRemote"
         return image
     }
 }

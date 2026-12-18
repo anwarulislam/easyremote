@@ -1,6 +1,6 @@
 import Foundation
 import XCTest
-@testable import TailRemote
+@testable import EasyRemote
 
 final class WakeOnLANTests: XCTestCase {
     func testMagicPacketExact102ByteFormat() {
@@ -80,7 +80,7 @@ final class WakeOnLANTests: XCTestCase {
             name: "Mac Studio",
             available: true,
             deviceType: "desktop",
-            url: URL(string: "https://mac-studio.tailnet.ts.net:7443"),
+            url: URL(string: "https://mac-studio.tailnet.ts.net:7543"),
             lan: [lan]
         )
         WakeOnLAN.cacheOnlinePeers([peer], to: url)
@@ -103,7 +103,7 @@ final class WakeOnLANTests: XCTestCase {
             id: "node-mini",
             name: "Mac mini",
             available: true,
-            url: URL(string: "https://mac-mini.tailnet.ts.net:7443"),
+            url: URL(string: "https://mac-mini.tailnet.ts.net:7543"),
             lan: [LANInterface(name: "en0", mac: "CC:11:22:33:44:55", ip: "192.168.1.20", broadcast: "192.168.1.255", subnet: "192.168.1.0/24")]
         )
 
@@ -144,7 +144,7 @@ final class WakeOnLANTests: XCTestCase {
             }
         )
         XCTAssertNil(sentLocal)
-        XCTAssertEqual(relayTargetURL?.absoluteString, "https://mac-mini.tailnet.ts.net:7443")
+        XCTAssertEqual(relayTargetURL?.absoluteString, "https://mac-mini.tailnet.ts.net:7543")
         XCTAssertEqual(relayRes, WakeResult(mac: "12:34:56:78:9A:BC", via: "Mac mini", relayed: true))
 
         // 3. Different subnet with no relay peer -> throws 409
@@ -176,7 +176,7 @@ final class WakeOnLANTests: XCTestCase {
             direct: true,
             directToken: "tok",
             clientIP: "192.168.1.50",
-            hostHeader: "192.168.1.10:7444"
+            hostHeader: "192.168.1.10:7544"
         )
         let directResp = await host.handle(directReq)
         XCTAssertEqual(directResp.status, 403)
@@ -189,7 +189,7 @@ final class WakeOnLANTests: XCTestCase {
             direct: false,
             directToken: nil,
             clientIP: nil,
-            hostHeader: "127.0.0.1:17581"
+            hostHeader: "127.0.0.1:17681"
         )
         let badMacResp = await host.handle(badMacReq)
         XCTAssertEqual(badMacResp.status, 400)
@@ -202,7 +202,7 @@ final class WakeOnLANTests: XCTestCase {
             direct: false,
             directToken: nil,
             clientIP: nil,
-            hostHeader: "127.0.0.1:17581"
+            hostHeader: "127.0.0.1:17681"
         )
         let badBcastResp = await host.handle(badBcastReq)
         XCTAssertEqual(badBcastResp.status, 400)
@@ -216,7 +216,7 @@ final class WakeOnLANTests: XCTestCase {
             direct: false,
             directToken: nil,
             clientIP: "100.64.0.2",
-            hostHeader: "host.ts.net:7443"
+            hostHeader: "host.ts.net:7543"
         )
         let publicIPResp = await host.handle(publicIPReq)
         XCTAssertEqual(publicIPResp.status, 400)

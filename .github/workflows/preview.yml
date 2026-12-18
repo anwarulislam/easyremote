@@ -1,0 +1,46 @@
+name: EasyRemote preview
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: macos-15
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: npm ci --prefix signaling
+      - run: |
+          echo "$PWD/signaling/node_modules/.bin" >> "$GITHUB_PATH"
+          node --test tests/*.test.mjs tests/internet/*.test.mjs
+          python3 scripts/minify-web.py --check
+          python3 tests/web_smoke.py
+          python3 tests/macos/test_release_contract.py
+      - run: npm run typecheck && npm test && npm run build
+        working-directory: signaling
+      - run: |
+          ./tailrtc/scripts/build_mbedtls_min.sh
+          swiftc macos/Sources/TailRemote/Platform/ViewerShortcuts.swift tests/ViewerShortcutTests.swift -o "$RUNNER_TEMP/shortcut-tests"
+          "$RUNNER_TEMP/shortcut-tests"
+          swift test --package-path macos --filter HostHTTPServerTests
+          ./macos/build.sh --release
+      - if: github.event_name == 'push'
+        run: |
+          ditto -c -k --keepParent macos/.build/EasyRemote.app EasyRemote-test-arm64.zip
+          shasum -a 256 EasyRemote-test-arm64.zip > SHA256SUMS
+      - if: github.event_name == 'push'
+        uses: actions/upload-artifact@v4
+        with:
+          name: EasyRemote-ad-hoc-testing-only
+          path: |
+            EasyRemote-test-arm64.zip
+            SHA256SUMS

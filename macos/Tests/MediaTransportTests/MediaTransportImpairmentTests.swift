@@ -1,7 +1,7 @@
 import CoreMedia
 import Foundation
 import XCTest
-@testable import TailRemote
+@testable import EasyRemote
 
 extension MediaTransportTests {
     // MARK: - Test 5: Impaired Network (3% loss + 80ms RTT + burst/keyframe loss)
@@ -275,9 +275,9 @@ extension MediaTransportTests {
     func test07_LifecycleSequentialConcurrentAndEnvSwitch() async throws {
         // Verify runtime env switch hook defaults to tailrtc and recognizes the lite alias.
         XCTAssertEqual(MediaTransportRegistry.configuredKind(environment: [:]), .tailrtc)
-        XCTAssertEqual(MediaTransportRegistry.configuredKind(environment: ["TAILREMOTE_MEDIA_BACKEND": "tailrtc"]), .tailrtc)
-        XCTAssertEqual(MediaTransportRegistry.configuredKind(environment: ["TAILREMOTE_MEDIA_BACKEND": "lite"]), .tailrtc)
-        XCTAssertEqual(MediaTransportRegistry.configuredKind(environment: ["TAILREMOTE_MEDIA_BACKEND": "invalid"]), .tailrtc)
+        XCTAssertEqual(MediaTransportRegistry.configuredKind(environment: ["EASYREMOTE_MEDIA_BACKEND": "tailrtc"]), .tailrtc)
+        XCTAssertEqual(MediaTransportRegistry.configuredKind(environment: ["EASYREMOTE_MEDIA_BACKEND": "lite"]), .tailrtc)
+        XCTAssertEqual(MediaTransportRegistry.configuredKind(environment: ["EASYREMOTE_MEDIA_BACKEND": "invalid"]), .tailrtc)
 
         // Verify requesting an unregistered backend throws rather than silently falling back,
         // without assuming `.tailrtc` must remain unregistered once M1 registers it.

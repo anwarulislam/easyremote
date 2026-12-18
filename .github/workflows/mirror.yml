@@ -1,0 +1,21 @@
+name: Sync TailRemote main
+on:
+  schedule:
+    - cron: "17 */6 * * *"
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency: mirror-tailremote
+jobs:
+  mirror:
+    if: github.repository == 'anwarulislam/easyremote' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          fetch-tags: false
+      - name: Fast-forward only the upstream branch
+        run: |
+          git fetch --no-tags https://github.com/LewisOrton/tailremote.git refs/heads/main:refs/remotes/upstream/main
+          git push origin refs/remotes/upstream/main:refs/heads/tailremote-main

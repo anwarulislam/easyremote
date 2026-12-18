@@ -67,7 +67,7 @@ final class HostController {
         if let enabled { next.enabled = enabled }
         if let port {
             guard port >= 1024, port != TSAccess.localPort, port != UInt16(TSAccess.remotePort) else {
-                throw PlatformError("Direct port must be between 1024 and 65535 (excluding 7443 and 17581).", status: 400)
+                throw PlatformError("Direct port must be between 1024 and 65535 (excluding 7543 and 17681).", status: 400)
             }
             next.port = port
         }
@@ -207,7 +207,7 @@ final class HostController {
         switch (req.method, req.path) {
         case ("GET", "/api/device"):
             var devicePayload: [String: Any] = [
-                "service": "tailremote",
+                "service": "easyremote",
                 "name": deviceName,
                 "deviceType": Self.localDeviceType,
                 "viewing": media.hasViewer(address: req.clientIP),
@@ -389,7 +389,7 @@ final class HostController {
             }
         }
         guard !isSameDeviceRequest(req) else {
-            throw PlatformError("This is your own Mac. Choose another desktop from the TailRemote menu.", status: 409)
+            throw PlatformError("This is your own Mac. Choose another desktop from the EasyRemote menu.", status: 409)
         }
         do {
             let parsed = try parseOffer(req)

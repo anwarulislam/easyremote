@@ -5,12 +5,12 @@ import Foundation
 // and counters only. CSV writes are batched on a separate queue.
 final class FrameTrace {
     static var nowMs: Double { CMClockGetTime(CMClockGetHostTimeClock()).seconds * 1000 }
-#if !TAILREMOTE_RELEASE_APP
-    static let directory = ProcessInfo.processInfo.environment["TAILREMOTE_TRACE_DIR"].map {
+#if !EASYREMOTE_RELEASE_APP
+    static let directory = ProcessInfo.processInfo.environment["EASYREMOTE_TRACE_DIR"].map {
         URL(fileURLWithPath: $0, isDirectory: true)
     }
 
-    private let writer = DispatchQueue(label: "TailRemote.frameTrace")
+    private let writer = DispatchQueue(label: "EasyRemote.frameTrace")
     private let handle: FileHandle
     private let lock = NSLock()
     private var pending: String
