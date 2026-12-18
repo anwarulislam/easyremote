@@ -67,7 +67,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 self?.statusItem.button?.image = Self.makeStatusBarIcon(color)
                 self?.statusItem.button?.toolTip = "TailRemote — " + message
             }
-            shortcuts.onPause = { [weak self] in self?.pauseShortcuts() }
+            shortcuts.onDisable = { [weak self] in self?.disableShortcuts() }
             applyShortcutSettings()
         }
 
@@ -214,7 +214,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     func applicationWillTerminate(_ notification: Notification) {
-        shortcuts.configure(enabled: false, paused: false)
+        shortcuts.configure(enabled: false)
         tailnetRecovery.stop()
         menuDiscoveryGen &+= 1
         pathMonitor?.cancel()
@@ -530,13 +530,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let settings = (browser, standalone)
         if let previous = lastViewerLaunch[peerURL], previous == settings,
            focusExistingViewerWindow(peerName: peerName, host: peerURL.host, browser: browser) {
-            trustConnectedViewer(peerURL, browser)
+            shortcuts.registerViewer(peerURL, in: browser)
             return (true, true)
         }
         let opened = await launchViewer(peerURL, browser: browser, bundle: bundle, bundleID: bundleID, standalone: standalone)
         if opened {
             lastViewerLaunch[peerURL] = settings
-            trustConnectedViewer(peerURL, browser)
+            shortcuts.registerViewer(peerURL, in: browser)
         } else {
             showBrowserError()
         }
