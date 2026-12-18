@@ -395,6 +395,24 @@ export function installInput({ stage, zoom, touchViewer, touchCursor, softKeyboa
     { passive: false },
   );
 
+  // A local helper can send a Shift+F13…F20 prefix followed by a plain key
+  // to avoid triggering the viewer browser's own Command shortcuts.
+  // Advertise decoder capability, not capture state. Only the native app decides
+  // whether to send a shortcut, so an open tab needs no reload or polling.
+  const forwardingLabels = { auto: ' (Command forwarding: automatic)', on: ' (Command forwarding)', off: '' };
+  let commandForwarding = 'off';
+  let commandPrefix = null;
+  function setCommandForwarding(mode) {
+    commandPrefix = null;
+    if (mode !== commandForwarding && commandForwarding !== 'off' && wireHeld.size) releaseAll();
+    const label = stage.getAttribute('aria-label') || '';
+    const suffix = forwardingLabels[commandForwarding];
+    const base = suffix && label.endsWith(suffix) ? label.slice(0, -suffix.length) : label;
+    commandForwarding = mode;
+    const next = base + forwardingLabels[mode];
+    if (next !== label) stage.setAttribute('aria-label', next);
+  }
+
   const hangulDegradedKeys = new Set(['', 'HangulMode', 'Process', 'Unidentified', 'Alt', 'AltGraph']);
   const hangulDegradedKeyCodes = new Set([21, 18, 229]);
   function rawKeyCode(event) {
@@ -422,6 +440,23 @@ export function installInput({ stage, zoom, touchViewer, touchCursor, softKeyboa
   }
   function hardwareKey(event) {
     const down = event.type === 'keydown';
+    let mods = eventModifiers(event);
+    if (commandForwarding !== 'off' && event.isTrusted && event.target === stage) {
+      const markerMods = commandForwarding === 'auto' ? 3 : 1;
+      if ((mods & 15) === markerMods && /^F(1[3-9]|20)$/.test(event.code)) {
+        event.preventDefault();
+        if (down) {
+          commandPrefix = { mods: 8 | (Number(event.code.slice(1)) - 13), time: event.timeStamp };
+        }
+        return;
+      }
+      const prefix = commandPrefix;
+      commandPrefix = null;
+      if (prefix && event.timeStamp >= prefix.time && event.timeStamp - prefix.time <= 250) {
+        mods = prefix.mods | (mods & 16);
+        event.preventDefault();
+      }
+    }
     const raw = rawKeyCode(event);
     let code;
     if (down) {
@@ -454,7 +489,7 @@ export function installInput({ stage, zoom, touchViewer, touchCursor, softKeyboa
       return;
     }
     const isMod = Boolean(modifierBits[code]);
-    const mods = eventModifiers(event);
+    const clipboardShortcut = ((mods & 9) === 8 || (mods & 2) !== 0) && !(mods & 4);
     if (down && isAppleClient) {
       if (!isMod && !event.repeat && metaChordKeys.size) flushMetaChordKeys(mods);
       if (!isMod && !held.has(code) && (event.metaKey || hasPhysicalMeta())) {
@@ -462,7 +497,7 @@ export function installInput({ stage, zoom, touchViewer, touchCursor, softKeyboa
       }
     }
     if (down && !event.repeat && onBeforePaste && code === 'KeyV' &&
-        ((event.metaKey && !event.shiftKey) || event.ctrlKey) && !event.altKey) {
+        clipboardShortcut) {
       const isNativePaste = isMacClient
         ? (event.metaKey && !event.ctrlKey && !event.shiftKey)
         : (event.ctrlKey && !event.metaKey);
@@ -502,7 +537,7 @@ export function installInput({ stage, zoom, touchViewer, touchCursor, softKeyboa
     }
     if (down && !event.repeat && onRemoteClipboardAction &&
         (code === 'KeyC' || code === 'KeyX') &&
-        ((event.metaKey && !event.shiftKey) || event.ctrlKey) && !event.altKey) {
+        clipboardShortcut) {
       enqueue(() => onRemoteClipboardAction());
     }
     event.preventDefault();
@@ -599,6 +634,7 @@ export function installInput({ stage, zoom, touchViewer, touchCursor, softKeyboa
     metaChordKeys.clear();
     latched.clear();
     pendingModReleases.clear();
+    commandPrefix = null;
     if (hadLatched) onModifiersChange?.();
     if (emitWire) {
       const buttonsToRelease = wireButtons | state.buttons;
@@ -625,6 +661,7 @@ export function installInput({ stage, zoom, touchViewer, touchCursor, softKeyboa
   });
   return {
     releaseAll,
+    setCommandForwarding,
     sendSas,
     openSoftKeyboard,
     closeSoftKeyboard,

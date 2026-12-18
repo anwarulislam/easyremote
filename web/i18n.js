@@ -312,7 +312,22 @@ if (currentLang !== 'en') {
   if (cached) packs[currentLang] = cached;
 }
 
+// Fork-only labels are unavailable in the upstream CDN language packs.
+const forwardingLabels = {
+  'en': ["Command forwarding", "Automatic follows TailRemote on the controlling Mac. Off blocks forwarding for this display. Use On for older helpers."],
+  'zh-Hans': ["转发 Command 快捷键", "自动模式跟随控制端 Mac 上的 TailRemote。关闭可禁止此显示器转发。旧版辅助工具请选择开启。"],
+  'zh-Hant': ["轉送 Command 快速鍵", "自動模式跟隨控制端 Mac 上的 TailRemote。關閉可禁止此顯示器轉送。舊版輔助工具請選擇開啟。"],
+  'ja': ["Command キーの転送", "自動では操作側の Mac の TailRemote 設定に従います。オフでこの画面への転送を無効にします。旧版のヘルパーにはオンを選択してください。"],
+  'ko': ["Command 단축키 전달", "자동은 제어하는 Mac의 TailRemote 설정을 따릅니다. 끄면 이 화면에서 전달을 차단합니다. 이전 도우미는 켜기를 선택하세요."],
+  'de': ["Command weiterleiten", "Automatisch folgt TailRemote auf dem steuernden Mac. Aus blockiert die Weiterleitung für diesen Bildschirm. Für ältere Hilfsprogramme Ein wählen."],
+  'fr': ["Transfert de Commande", "Le mode automatique suit TailRemote sur le Mac de contrôle. Désactivez le transfert pour cet écran ou activez-le pour les anciens utilitaires."],
+  'es': ["Reenviar Comando", "Automático sigue a TailRemote en el Mac de control. Desactiva el reenvío para esta pantalla o actívalo para asistentes antiguos."],
+  'pt': ["Encaminhar Command", "Automático segue o TailRemote no Mac de controle. Desative para bloquear o encaminhamento nesta tela ou ative para auxiliares antigos."],
+};
+
 export function t(key, vars) {
+  if (key === 'panel.commandForwarding') return forwardingLabels[currentLang][0];
+  if (key === 'panel.commandForwardingDesc') return forwardingLabels[currentLang][1];
   const table = packs[currentLang];
   let text = (table && table[key]) ?? (Object.prototype.hasOwnProperty.call(EN_DICT, key) ? EN_DICT[key] : key);
   if (vars) {

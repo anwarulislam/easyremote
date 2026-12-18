@@ -67,7 +67,10 @@ export function createInputHarness(extraOpts = {}) {
   globalThis.requestAnimationFrame = (cb) => setTimeout(cb, 0);
   globalThis.cancelAnimationFrame = (id) => clearTimeout(id);
 
+  const attributes = new Map([['aria-label', 'Remote desktop']]);
   stage = {
+    getAttribute: (key) => attributes.get(key),
+    setAttribute: (key, value) => attributes.set(key, value),
     id: 'stage',
     style: {},
     children,

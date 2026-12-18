@@ -29,6 +29,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private let host = HostController()
     private let updater: AppUpdater
     var statusItem: NSStatusItem!
+    let shortcuts = ViewerShortcuts()
 
     init(updater: AppUpdater? = nil) {
         self.updater = updater ?? .shared
@@ -61,6 +62,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let menu = NSMenu()
         menu.delegate = self
         statusItem.menu = menu
+        if !uiTestMode {
+            shortcuts.onStatus = { [weak self] message, color in
+                self?.statusItem.button?.image = Self.makeStatusBarIcon(color)
+                self?.statusItem.button?.toolTip = "TailRemote — " + message
+            }
+            shortcuts.onPause = { [weak self] in self?.pauseShortcuts() }
+            applyShortcutSettings()
+        }
 
         let defaults = UserDefaults.standard
         if !uiTestMode && !defaults.bool(forKey: "ConfiguredLoginItem") {
@@ -205,6 +214,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     func applicationWillTerminate(_ notification: Notification) {
+        shortcuts.configure(enabled: false, paused: false)
         tailnetRecovery.stop()
         menuDiscoveryGen &+= 1
         pathMonitor?.cancel()
@@ -311,6 +321,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
         menu.addItem(.separator())
         menu.addItem(withTitle: AppLanguage.t("menu.open"), action: #selector(openMainWindow), keyEquivalent: ",").target = self
+        menu.addItem(withTitle: "Viewer", action: nil, keyEquivalent: "").submenu = viewerSettingsMenu()
         if host.networkError != nil {
             menu.addItem(withTitle: AppLanguage.t("menu.connectTailscale"), action: #selector(connectAgain), keyEquivalent: "").target = self
         }
@@ -470,7 +481,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         return false
     }
 
-    private func focusExistingViewerWindow(peerName: String, host: String?) -> Bool {
+    private func focusExistingViewerWindow(peerName: String, host: String?, browser: URL) -> Bool {
         guard AXIsProcessTrusted() else { return false }
         let prefixes = [peerName, host]
             .compactMap { $0?.trimmingCharacters(in: .whitespacesAndNewlines) }
@@ -478,8 +489,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             .map { $0.lowercased() + " \u{00B7}" }
         guard !prefixes.isEmpty else { return false }
         for app in NSWorkspace.shared.runningApplications {
-            guard let bid = app.bundleIdentifier,
-                  Self.isRecognizedChromiumAppModeBundleID(bid) || bid == "com.apple.Safari" else { continue }
+            guard app.bundleURL?.standardizedFileURL == browser.standardizedFileURL else { continue }
             let axApp = AXUIElementCreateApplication(app.processIdentifier)
             if let windows = Self.axElements(axApp, kAXWindowsAttribute) {
                 for window in windows {
@@ -508,18 +518,42 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
     private weak var hubModel: HubViewModel?
 
-    private func openViewerURL(
-        _ url: URL,
-        peerName: String,
-        completion: @escaping @MainActor ((opened: Bool, focusedExisting: Bool)) -> Void
-    ) {
-        if focusExistingViewerWindow(peerName: peerName, host: url.host) {
-            completion((true, true))
-            return
+    private var lastViewerLaunch: [URL: (browser: URL, standalone: Bool)] = [:]
+
+    private func openViewerURL(_ peerURL: URL, peerName: String) async -> (opened: Bool, focusedExisting: Bool) {
+        guard let browser = viewerBrowser(for: peerURL), let bundle = Bundle(url: browser),
+              let bundleID = bundle.bundleIdentifier else {
+            showBrowserError()
+            return (false, false)
         }
-        if let target = Self.resolveViewerAppModeTarget(for: url),
-           let bundle = Bundle(url: target.appURL) {
-            let isRunning = !NSRunningApplication.runningApplications(withBundleIdentifier: target.bundleID).isEmpty
+        let standalone = useAppMode && Self.isRecognizedChromiumAppModeBundleID(bundleID)
+        let settings = (browser, standalone)
+        if let previous = lastViewerLaunch[peerURL], previous == settings,
+           focusExistingViewerWindow(peerName: peerName, host: peerURL.host, browser: browser) {
+            trustConnectedViewer(peerURL, browser)
+            return (true, true)
+        }
+        let opened = await launchViewer(peerURL, browser: browser, bundle: bundle, bundleID: bundleID, standalone: standalone)
+        if opened {
+            lastViewerLaunch[peerURL] = settings
+            trustConnectedViewer(peerURL, browser)
+        } else {
+            showBrowserError()
+        }
+        return (opened, false)
+    }
+
+    private func showBrowserError() {
+        let alert = NSAlert()
+        alert.messageText = "Couldn’t open the viewer"
+        alert.informativeText = "Choose a browser in the TailRemote menu bar under Viewer → Choose Browser…"
+        alert.runModal()
+    }
+
+    private func launchViewer(_ url: URL, browser: URL, bundle: Bundle, bundleID: String, standalone: Bool) async -> Bool {
+        if standalone {
+            // Launch Chromium's executable directly when running; otherwise open via LaunchServices.
+            let isRunning = !NSRunningApplication.runningApplications(withBundleIdentifier: bundleID).isEmpty
             if isRunning, let executable = bundle.executableURL {
                 let proc = Process()
                 proc.executableURL = executable
@@ -527,26 +561,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 proc.standardOutput = FileHandle.nullDevice
                 proc.standardError = FileHandle.nullDevice
                 if (try? proc.run()) != nil {
-                    completion((true, false))
-                    return
+                    return true
                 }
             } else {
                 let config = NSWorkspace.OpenConfiguration()
                 config.arguments = ["--app=\(url.absoluteString)"]
                 config.activates = true
-                NSWorkspace.shared.openApplication(at: target.appURL, configuration: config) { app, _ in
-                    DispatchQueue.main.async {
-                        if app != nil {
-                            completion((true, false))
-                        } else {
-                            completion((NSWorkspace.shared.open(url), false))
-                        }
-                    }
+                if (try? await NSWorkspace.shared.openApplication(at: browser, configuration: config)) != nil {
+                    return true
                 }
-                return
             }
         }
-        completion((NSWorkspace.shared.open(url), false))
+        return (try? await NSWorkspace.shared.open([url], withApplicationAt: browser, configuration: .init())) != nil
     }
 
     private func openPeer(id: String, fallbackTitle: String) {
@@ -577,8 +603,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                         return
                     }
                     let peerName = self.peers.first { $0.id == id }?.name ?? fallbackTitle
-                    self.openViewerURL(url, peerName: peerName) { [weak self] openResult in
+                    Task { @MainActor [weak self] in
                         guard let self else { return }
+                        let openResult = await self.openViewerURL(url, peerName: peerName)
                         guard openResult.opened else {
                             self.openingPeerIDs.removeAll { $0 == id }
                             return
@@ -639,11 +666,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         return false
     }
 
-    private static func makeStatusBarIcon() -> NSImage {
+    private static func makeStatusBarIcon(_ color: NSColor? = nil) -> NSImage {
         let image = NSImage(size: NSSize(width: 18, height: 18), flipped: true) { _ in
             guard let ctx = NSGraphicsContext.current?.cgContext else { return false }
-            NSColor.black.setFill()
-            NSColor.black.setStroke()
+            (color ?? NSColor.black).setFill()
+            (color ?? NSColor.black).setStroke()
             // Map official TailRemote icon geometry (combined bbox x:245.2..799, y:294.4..785)
             // cleanly into an 18x18pt monochrome menu bar template icon.
             let scale: CGFloat = 16.0 / 554.0
@@ -722,7 +749,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             ctx.restoreGState()
             return true
         }
-        image.isTemplate = true
+        image.isTemplate = color == nil
         image.accessibilityDescription = "TailRemote"
         return image
     }

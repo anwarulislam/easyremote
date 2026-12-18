@@ -13,6 +13,7 @@ from __future__ import annotations
 import functools
 import http.server
 import json
+import os
 import shutil
 import subprocess
 import sys
@@ -97,7 +98,9 @@ def main() -> int:
             cdp.call("Runtime.enable", session_id=session_id)
             cdp.call("Network.enable", session_id=session_id)
 
-            cdp.call("Page.navigate", {"url": f"http://127.0.0.1:{port}/"}, session_id=session_id)
+            forwarding_mode = os.getenv("TAILREMOTE_TEST_FORWARDING", "")
+            fragment = f"#command-forwarding={forwarding_mode}" if forwarding_mode else ""
+            cdp.call("Page.navigate", {"url": f"http://127.0.0.1:{port}/{fragment}"}, session_id=session_id)
 
             # Wait for app.js to boot, fetch /api/status, and render the no-display state
             deadline = time.monotonic() + 10.0
@@ -408,6 +411,10 @@ def main() -> int:
                 }
             ]
             mode_requests.clear()
+            if forwarding_mode:
+                # Older viewers wrote false for untouched displays.
+                saved_pref = json.dumps({"commandForwarding": False})
+                cdp.evaluate(f"localStorage.setItem('tailremote.display.mac-1', '{saved_pref}')", session_id)
             load_display_and_open_panel("mac-1")
             mac_before = read_match_state()
             if mac_before != {"label": "Match my screen (1280 × 800)", "disabled": False, "dotHidden": False}:
@@ -423,6 +430,37 @@ def main() -> int:
             mac_after = read_match_state()
             if mac_after != {"label": "Matched (1280 × 800)", "disabled": True, "dotHidden": True}:
                 raise RuntimeError(f"Notched macOS fullscreen post-match mismatch: {mac_after!r}")
+
+            forwarding = cdp.evaluate(
+                """(() => {
+                  document.getElementById('qualityButton').click();
+                  const stage = document.getElementById('stage');
+                  const mode = [...document.querySelectorAll('#panel details select')].find(
+                    el => el.closest('label').textContent.includes('Command forwarding'));
+                  const initial = mode.value;
+                  const set = value => {
+                    mode.value = value;
+                    mode.dispatchEvent(new Event('change'));
+                    return stage.getAttribute('aria-label');
+                  };
+                  const base = set('off');
+                  const legacy = set('on') === base + ' (Command forwarding)';
+                  const automatic = set('auto') === base + ' (Command forwarding: automatic)';
+                  const restored = set('off') === base;
+                  const saved = JSON.parse(localStorage.getItem('tailremote.display.mac-1')).commandForwardingMode;
+                  set('auto');
+                  return { initial, legacy, automatic, saved, restored };
+                })()""",
+                session_id,
+            )
+            if forwarding != {
+                "initial": "on" if forwarding_mode == "on" else "auto",
+                "legacy": True,
+                "automatic": True,
+                "saved": "off",
+                "restored": True,
+            }:
+                raise RuntimeError(f"Command forwarding toggle failed: {forwarding!r}")
 
             # 2) Notched MacBook fullscreen against Windows host
             status_state["platform"] = "windows"
@@ -442,6 +480,8 @@ def main() -> int:
             ]
             mode_requests.clear()
             load_display_and_open_panel("win-1")
+            if cdp.evaluate("document.getElementById('stage').getAttribute('aria-label').includes('(Command forwarding')", session_id):
+                raise RuntimeError("Command forwarding leaked to another display")
             win_before = read_match_state()
             if win_before != {"label": "Match my screen (2560 × 1600)", "disabled": False, "dotHidden": False}:
                 raise RuntimeError(f"Notched Windows fullscreen pre-match mismatch: {win_before!r}")
