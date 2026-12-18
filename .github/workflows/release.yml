@@ -58,6 +58,9 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
+      - name: Test fork release lifecycle
+        if: github.event_name == 'push'
+        run: ./tests/fork-release.sh
       - id: v
         shell: bash
         env:
@@ -108,7 +111,7 @@ jobs:
   build-macos:
     if: needs.meta.outputs.signing_policy == 'release-signing'
     needs: meta
-    runs-on: macos-26
+    runs-on: ${{ github.event_name == 'push' && 'macos-15' || 'macos-26' }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
 
