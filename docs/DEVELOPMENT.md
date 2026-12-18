@@ -143,3 +143,22 @@ On the viewer machine (Chrome + Node.js 22+):
 ```sh
 HEADED=1 node tests/e2e/viewer.mjs "$HOST_URL/display/virtual" --fixture
 ```
+
+## Releases in anwarulislam/tailremote
+
+Each push to main builds the newest stable upstream version whose commit
+is in main. The Release workflow refreshes the same GitHub release, including
+its tag, packages and checksums. Use the commit linked in the release notes
+to identify an exact build. The macOS app is ad hoc signed without Apple
+notarization and the Windows binaries are unsigned. Automatic publishing
+only targets GitHub. The upstream manual signing workflow stays available.
+
+Review upstream releases runs every six hours and can also be run manually
+from Actions. It opens a PR for the latest stable tag, with no approval or
+merge step. Review workflow changes and resolve conflicts on the proposed
+branch. Choose **Create a merge commit** to keep the upstream commit in
+main's history. Squashing or rebasing loses the ancestry used to select the
+version. A closed PR stays closed until you reopen it.
+
+Run `tests/fork-release.sh` to exercise version selection, PR deduplication,
+first publish, superseded builds and asset replacement using local Git remotes.

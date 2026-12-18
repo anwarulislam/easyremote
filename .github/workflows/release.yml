@@ -1,6 +1,8 @@
 name: Release
 
 on:
+  push:
+    branches: [main]
   workflow_dispatch:
     inputs:
       version:
@@ -41,8 +43,8 @@ env:
 
 jobs:
   meta:
+    if: github.event_name == 'workflow_dispatch' || github.repository == 'anwarulislam/tailremote'
     runs-on: ubuntu-latest
-    permissions: {}
     outputs:
       version: ${{ steps.v.outputs.version }}
       tag: ${{ steps.v.outputs.tag }}
@@ -51,9 +53,15 @@ jobs:
       draft: ${{ steps.v.outputs.draft }}
       publish_cloudflare: ${{ steps.v.outputs.publish_cloudflare }}
     steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        if: github.event_name == 'push'
+        with:
+          fetch-depth: 0
+          persist-credentials: false
       - id: v
         shell: bash
         env:
+          GH_TOKEN: ${{ github.token }}
           INPUT_VERSION: ${{ inputs.version }}
           INPUT_SIGNING_POLICY: ${{ inputs.signing_policy }}
           INPUT_WINDOWS_SIGNING: ${{ inputs.windows_signing }}
@@ -67,7 +75,7 @@ jobs:
             DRAFT="$INPUT_DRAFT"
             PUBLISH_CF="$INPUT_PUBLISH_CLOUDFLARE"
           else
-            RAW="${GITHUB_REF_NAME}"
+            RAW=$(./scripts/fork-upstream.sh version)
             POLICY="release-signing"
             WIN_SIGNING="external"
             DRAFT="true"
@@ -89,6 +97,7 @@ jobs:
             fi
           fi
           VERSION="${RAW#v}"
+          [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+([.-][A-Za-z0-9.-]+)?$ ]] || exit 1
           echo "version=${VERSION}" >> "$GITHUB_OUTPUT"
           echo "tag=v${VERSION}" >> "$GITHUB_OUTPUT"
           echo "signing_policy=${POLICY}" >> "$GITHUB_OUTPUT"
@@ -115,12 +124,17 @@ jobs:
           VER=$(xcodebuild -version | tr '\n' '-' | tr -cs 'A-Za-z0-9._-' '_')
           echo "version=${VER}" >> "$GITHUB_OUTPUT"
 
+      - name: Test fork web viewer
+        if: github.event_name == 'push'
+        run: node --test tests/*.test.mjs
+
       - name: Set macOS bundle version
         run: |
           /usr/libexec/PlistBuddy -c "Set :CFBundleShortVersionString ${{ needs.meta.outputs.version }}" macos/Packaging/Info.plist
           /usr/libexec/PlistBuddy -c "Set :CFBundleVersion ${{ needs.meta.outputs.version }}" macos/Packaging/Info.plist
 
       - name: Import Apple Developer ID certificate
+        if: github.event_name == 'workflow_dispatch'
         env:
           MACOS_CERT_P12: ${{ secrets.MACOS_CERT_P12 }}
           MACOS_CERT_PASSWORD: ${{ secrets.MACOS_CERT_PASSWORD }}
@@ -143,6 +157,7 @@ jobs:
           rm -f "$CERT_PATH"
 
       - name: Store Apple notarytool profile
+        if: github.event_name == 'workflow_dispatch'
         env:
           APPLE_ID: ${{ secrets.APPLE_ID }}
           APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
@@ -188,9 +203,17 @@ jobs:
           python3 tests/macos/ui_smoke_fuzz.py --app macos/.build/TailRemote.app
 
       - name: Build and package macOS app
+        if: github.event_name == 'workflow_dispatch'
         env:
           APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
         run: ./macos/release.sh
+
+      - name: Package ad hoc macOS fork build
+        if: github.event_name == 'push'
+        run: |
+          swiftc macos/Sources/TailRemote/Platform/ViewerShortcuts.swift tests/ViewerShortcutTests.swift -o "$RUNNER_TEMP/shortcut-tests"
+          "$RUNNER_TEMP/shortcut-tests"
+          ./macos/package-fork.sh
 
       - name: macOS Release smoke gate
         run: |
@@ -404,6 +427,7 @@ jobs:
           if-no-files-found: error
 
   publish:
+    concurrency: publish-${{ needs.meta.outputs.tag }}
     if: needs.meta.outputs.signing_policy == 'release-signing'
     needs: [meta, build-macos, build-windows, build-linux-arch]
     runs-on: ubuntu-latest
@@ -413,6 +437,8 @@ jobs:
       attestations: write
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          fetch-depth: 0
 
       - name: Download final macOS artifacts
         uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
@@ -421,10 +447,10 @@ jobs:
           path: release-artifacts
 
       - name: Download final Windows artifacts
-        if: needs.meta.outputs.windows_signing == 'signpath'
+        if: github.event_name == 'push' || needs.meta.outputs.windows_signing == 'signpath'
         uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
-          name: windows-x64
+          name: ${{ github.event_name == 'push' && 'windows-x64-unsigned' || 'windows-x64' }}
           path: release-artifacts
 
       - name: Download final Linux Arch artifacts
@@ -467,7 +493,14 @@ jobs:
           (cd latest-aliases && shopt -s nullglob && for f in TailRemote-* tailremote-*; do sha256sum "$f" > "${f}.sha256"; done)
           ls -la release-artifacts latest-aliases
 
+      - name: Refresh the fork release on main
+        if: github.event_name == 'push' && github.repository == 'anwarulislam/tailremote'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: ./scripts/publish-fork.sh "${{ needs.meta.outputs.tag }}"
+
       - name: Create GitHub Release
+        if: github.event_name == 'workflow_dispatch'
         env:
           GH_TOKEN: ${{ github.token }}
           RELEASE_NOTES: ${{ inputs.notes || format('TailRemote {0}', needs.meta.outputs.tag) }}

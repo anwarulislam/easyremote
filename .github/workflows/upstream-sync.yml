@@ -1,0 +1,27 @@
+name: Review upstream releases
+
+on:
+  schedule:
+    - cron: '17 */6 * * *'
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: [.github/workflows/upstream-sync.yml, scripts/fork-upstream.sh]
+
+concurrency: upstream-release-review
+permissions:
+  contents: write
+  pull-requests: write
+
+jobs:
+  review:
+    if: github.repository == 'anwarulislam/tailremote' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          fetch-depth: 0
+      - name: Open one review PR for a new stable release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: ./scripts/fork-upstream.sh sync
