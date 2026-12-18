@@ -1,0 +1,32 @@
+<svg viewBox="0 0 420 320" xmlns="http://www.w3.org/2000/svg">
+<defs>
+<pattern id="dots" width="16" height="16" patternUnits="userSpaceOnUse"><circle cx="3" cy="3" r="1.15" fill="#a2c9b9"/></pattern>
+<pattern id="slant" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(30)"><path d="M0 0V6" stroke="#3e776a" stroke-width="2"/></pattern>
+<clipPath id="screen"><rect x="68" y="54" width="278" height="155" rx="8"/></clipPath>
+</defs>
+<rect x="0" y="4" width="420" height="310" fill="url(#dots)"/>
+<ellipse cx="222" cy="275" rx="161" ry="12" fill="#cbe7d9"/>
+<g stroke="#113d37" stroke-width="3.5" stroke-linejoin="round">
+<path d="M174 213l-10 48-24 8v5h130v-5l-24-8-10-48" fill="#e4f4e9"/>
+<path d="M170 240h71l-2-15h-66Z" fill="#123e38"/>
+<path d="M164 262h82" fill="none"/>
+<rect x="58" y="46" width="306" height="193" rx="17" fill="#12453b"/>
+<rect x="53" y="41" width="306" height="193" rx="17" fill="#fafef7"/>
+<g clip-path="url(#screen)" stroke="none"><rect x="68" y="54" width="278" height="155" fill="#baefd9"/>
+<circle cx="298" cy="93" r="26" fill="#fff9c7"/>
+<path d="M27 174Q148 -60 260 178T368 88V225H27" fill="#66d9ad"/>
+<path d="M42 168Q108 123 163 178Q230 229 277 139T387 128V220H42" fill="#32ad84"/>
+<path d="M30 201Q115 144 179 199T354 131V226H30" fill="#157461"/>
+<path d="M30 201Q115 144 179 199T354 131V226H30" fill="url(#slant)"/>
+</g>
+<rect x="68" y="54" width="278" height="155" rx="8" fill="none"/>
+<path d="M191 111l52 22-20 7 13 20-12 8-13-21-13 17z" fill="#fff"/>
+<path d="M176 109l-12-4m23-7-6-13m20 13 7-10" stroke-linecap="round"/>
+<rect x="297" y="138" width="83" height="143" rx="15" fill="#13483f"/>
+<rect x="292" y="135" width="83" height="143" rx="15" fill="#f9fff8"/>
+<rect x="300" y="144" width="67" height="125" rx="9" fill="#166e59"/>
+<path d="M321 145h25v3h-25zM323 261h20" stroke-linecap="round"/>
+<circle cx="333" cy="206" r="20" fill="#74edba"/>
+<path d="m324 205 6 7 13-14" stroke-linecap="round" fill="none"/>
+<path d="M40 90H24m20-10L32 68m12 32-12 12" stroke-linecap="round" fill="none"/>
+</g></svg>

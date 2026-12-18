@@ -1,0 +1,237 @@
+import {normalize,display,recents,replace,remember,fingerprint,selected} from './identity.mjs'
+import {inputSender,installInput} from '../web/input.js'
+import {createZoom,createDesktopView} from '../web/zoom.js'
+import {createMagnifier} from '../web/magnifier.js'
+const $=id=>document.getElementById(id)
+const id=normalize(new URL(location.href).searchParams.get('id'))
+const text=(name,s)=>$(name).textContent=s
+const decode=s=>Uint8Array.from(atob(s),x=>x.charCodeAt(0))
+const encode=s=>new TextEncoder().encode(s)
+const hash=async data=>btoa(String.fromCharCode(...new Uint8Array(await crypto.subtle.digest('SHA-256',data))))
+const delay=ms=>new Promise(resolve=>setTimeout(resolve,ms))
+const icon='<svg aria-hidden="true" viewBox="0 0 24 24" stroke="#386854" fill="none" stroke-width="1.6" stroke-linecap="round"><rect x="2" y="3.5" width="20" height="14" rx="2"/><path d="M12 18v3m-5 0h10"/></svg>'
+function render(){
+  const root=$('computers'),rows=recents()
+  root.replaceChildren()
+  $('clear').hidden=!rows.length
+  if(!rows.length)root.innerHTML='<div class="empty">'+icon+'<div><strong>No recent computers</strong><p>After you connect, this browser will remember the Mac’s ID.</p></div></div>'
+  for(const row of rows){
+    const div=document.createElement('div')
+    div.className='computer'
+    div.innerHTML=icon+'<a><strong></strong><p></p></a><button>Rename</button><button>Forget</button>'
+    div.querySelector('a').href='/connect?id='+row.id
+    div.querySelector('strong').textContent=row.nickname||display(row.id)
+    div.querySelector('p').textContent=(row.nickname?display(row.id)+' · ':'')+new Date(row.time).toLocaleString()
+    const [rename,forget]=div.querySelectorAll('button')
+    rename.onclick=()=>{
+      const v=prompt('Computer nickname',row.nickname)
+      if(v!==null){row.nickname=v.trim().slice(0,56);replace(rows);render()}
+    }
+    forget.onclick=()=>{replace(rows.filter(r=>r!==row));render()}
+    root.append(div)
+  }
+}
+$('clear').onclick=()=>{if(confirm('Forget all computers saved in this browser?')){replace([]);render()}}
+render()
+$('connect').onsubmit=e=>{
+  e.preventDefault()
+  const next=normalize($('id').value)
+  if(next)location.assign('/connect?id='+next)
+  else text('feedback','Enter the nine digits shown on the Mac.')
+}
+if(id){
+  $('connect').hidden=$('recent').hidden=true
+  $('request').hidden=false
+  text('title',display(id))
+  text('summary','Ask the person at this Mac to share their screen. They choose what you can do.')
+}
+const errors={
+  unavailable:'This Mac is unavailable. Check the ID and ask the host to turn on Internet sharing.',
+  limited:'Too many requests. Wait a minute before trying again.',
+  'access.reject':'The host declined this request.',
+  'access.expired':'This request expired. A new request needs approval.',
+  'access.cancel':'Request canceled.',
+  failed:'A direct connection could not be established. Retry on a different network, or ask the host for a Tailscale or LAN link.',
+  ended:'Session ended. A new session needs fresh approval.',
+  changed:'The device key has changed. Confirm the Mac’s identity with its owner and forget the saved computer before requesting again.'
+}
+let current
+class Attempt {
+  active=true
+  ready=false
+  approved=false
+  remoteReady=false
+  localReady=false
+  async start(){
+    $('request').hidden=true
+    $('waiting').hidden=false
+    text('feedback','Preparing your request…')
+    this.deadline=setTimeout(()=>this.end('access.expired'),55000)
+    const pc=this.pc=new RTCPeerConnection({iceServers:[{urls:'stun:stun.cloudflare.com:3478'}],bundlePolicy:'max-bundle'})
+    const receiver=pc.addTransceiver('video',{direction:'recvonly'})
+    const codecs=RTCRtpReceiver.getCapabilities('video').codecs.filter(c=>c.mimeType.toLowerCase()==='video/h264')
+    if(!codecs.length||!receiver.setCodecPreferences)throw Error('H.264 unavailable')
+    receiver.setCodecPreferences(codecs)
+    const dc=this.dc=pc.createDataChannel('control',{ordered:true})
+    this.mouse=pc.createDataChannel('pointer',{ordered:false,maxRetransmits:0})
+    pc.ontrack=e=>{if(this.active&&e.track.kind==='video')$('screen').srcObject=new MediaStream([e.track])}
+    pc.oniceconnectionstatechange=pc.onconnectionstatechange=()=>{
+      if([pc.connectionState,pc.iceConnectionState].some(s=>['failed','closed','disconnected'].includes(s)))this.end(this.ready?'ended':'failed')
+    }
+    dc.onclose=dc.onerror=()=>this.end(this.ready?'ended':'failed')
+    dc.onopen=()=>this.open().catch(()=>this.end('failed'))
+    dc.onmessage=e=>{
+      try{
+        if(typeof e.data!=='string'||e.data.length>1024)throw Error()
+        const m=JSON.parse(e.data)
+        if(m.requestId!==this.requestId)throw Error()
+        if(m.type==='session.end')this.end('ended')
+        else if(m.type==='session.ping')this.pong=performance.now()
+        else if(m.type==='session.ready'){this.remoteReady=true;this.join()}
+        else if(m.type==='test.echo')$('direct').dataset.echo='ok'
+      }catch(e){this.end('failed')}
+    }
+    this.offer=await pc.createOffer()
+    this.fp=fingerprint(this.offer.sdp)
+    if(!this.active)return
+    const url=new URL('/v1/view?id='+id,location.href)
+    url.protocol=location.protocol==='https:'?'wss:':'ws:'
+    const ws=this.ws=new WebSocket(url)
+    ws.onopen=()=>this.signal('access.request',{name:$('name').value.trim(),control:$('control').checked,fingerprint:this.fp})
+    ws.onmessage=e=>{this.message(e.data).catch(()=>this.end('failed'))}
+    ws.onclose=ws.onerror=()=>{if(!this.ready&&!this.answered)this.end(this.approved?'failed':'unavailable')}
+  }
+  signal(type,fields={}){
+    if(this.ws?.readyState===1)this.ws.send(JSON.stringify({version:1,type,requestId:this.requestId,...fields}))
+  }
+  direct(type){
+    if(this.dc?.readyState==='open')this.dc.send(JSON.stringify({type,requestId:this.requestId}))
+  }
+  async message(data){
+    if(!this.active||data.length>49152)return
+    const m=JSON.parse(data)
+    if(m.version!==1)throw Error()
+    if(m.type==='rtc.complete'&&this.answered&&m.requestId===this.requestId)return
+    if(Object.hasOwn(errors,m.type))return this.end(m.type)
+    if(m.type==='access.pending'&&!this.requestId){
+      this.requestId=m.requestId
+      this.key=decode(m.key)
+      this.keyHash=await hash(this.key)
+      if(!this.active)return
+      const old=recents().find(r=>r.id===id)
+      if(old&&old.fingerprint!==this.keyHash)return this.end('changed')
+      $('ref').hidden=false
+      text('ref','Request '+m.reference)
+      text('feedback','Waiting for approval. Confirm the reference with the person at the Mac.')
+      return
+    }
+    if(!this.requestId||this.requestId!==m.requestId)throw Error()
+    if(m.type==='access.accept'&&!this.approved){
+      this.approved=true
+      this.control=m.control===true
+      clearTimeout(this.deadline)
+      this.deadline=setTimeout(()=>this.end('failed'),20000)
+      text('feedback','Approved. Checking the direct connection…')
+      await this.pc.setLocalDescription(this.offer)
+      for(let i=0;i<60&&this.active&&this.pc.iceGatheringState!=='complete';i++)await delay(100)
+      if(!this.active)return
+      const sdp=this.pc.localDescription.sdp
+      if(fingerprint(sdp)!==this.fp||!sdp.includes('a=candidate:'))throw Error()
+      this.signal('rtc.offer',{sdp})
+      return
+    }
+    if(m.type!=='rtc.answer'||!this.approved||this.answered)throw Error()
+    fingerprint(m.sdp)
+    const key=await crypto.subtle.importKey('raw',this.key,{name:'ECDSA',namedCurve:'P-256'},false,['verify'])
+    const fields=['easyremote-v1',location.origin,'answer',id,this.requestId,this.fp,this.control?'control':'view',await hash(encode(m.sdp))]
+    if(!await crypto.subtle.verify({name:'ECDSA',hash:'SHA-256'},key,decode(m.signature),encode(fields.join('\n'))))throw Error()
+    if(!this.active)return
+    this.answered=true
+    await this.pc.setRemoteDescription({type:'answer',sdp:m.sdp})
+  }
+  async open(){
+    for(let i=0;i<25&&this.active&&!this.pair;i++){
+      this.pair=selected(await this.pc.getStats())
+      if(!this.pair)await delay(100)
+    }
+    if(!this.pair||!this.answered||!this.active)throw Error()
+    this.localReady=true
+    this.direct('session.ready')
+    this.join()
+  }
+  join(){
+    if(this.ready||!this.active||!this.localReady||!this.remoteReady)return
+    this.ready=true
+    $('stage').dataset.used='yes'
+    this.pong=performance.now()
+    clearTimeout(this.deadline)
+    this.pulse=setInterval(async()=>{
+      try{
+        if(performance.now()-this.pong>=6000||!selected(await this.pc.getStats()))return this.end('ended')
+        this.direct('session.ping')
+      }catch{this.end('ended')}
+    },2000)
+    $('session').hidden=false
+    $('home').hidden=true
+    $('direct').title=this.pair
+    text('permission',this.control?'View & control':'View only')
+    this.direct('test.echo')
+    const video=$('screen')
+    const seen=()=>{if(this.active&&video.videoWidth){remember(id,this.keyHash);render()}}
+    video.onplaying=seen
+    if(video.readyState>=2)seen()
+    this.videoTimeout=setTimeout(()=>{if(!video.videoWidth)this.end('failed')},12000)
+    video.play().catch(()=>{})
+    const stage=$('stage'),touch=matchMedia('(pointer: coarse)').matches||navigator.maxTouchPoints>0
+    const zoom=touch?createZoom(stage,video):createDesktopView(stage,video,$('desktopExtent'),()=>1)
+    if(!touch)zoom.setViewMode('fit')
+    let mode='trackpad'
+    const sender=inputSender(this.dc,this.mouse)
+    this.input=installInput({stage,zoom,touchViewer:touch,touchCursor:$('touchCursor'),
+      magnifier:touch?createMagnifier($('cursorMagnifier'),video,zoom):null,softKeyboard:$('softKeyboard'),
+      mode:()=>mode,getHost:()=>({platform:'macos'}),cancelPending:()=>sender.cancelPending(),
+      send:event=>{
+        if(!this.active||!this.control||this.dc.bufferedAmount>65536)return false
+        if(event.type==='text'){
+          for(const character of event.text)this.dc.send(JSON.stringify({type:'input.text',requestId:this.requestId,text:character}))
+          return true
+        }
+        if(['key','pointer','wheel'].includes(event.type))return sender(event)
+        return false
+      }})
+    if(touch&&this.control){
+      $('keyboard').hidden=$('mode').hidden=false
+      $('keyboard').onclick=()=>this.input.openSoftKeyboard()
+      $('mode').onclick=()=>{mode=mode==='trackpad'?'direct':'trackpad';text('mode',mode==='trackpad'?'Trackpad':'Touch');this.input.showCursor()}
+      video.addEventListener('resize',()=>this.input.showCursor())
+    }
+    stage.focus()
+  }
+  end(reason){
+    if(!this.active)return
+    this.active=false
+    clearTimeout(this.deadline);clearTimeout(this.videoTimeout);clearInterval(this.pulse)
+    this.input?.releaseAll(false)
+    this.direct('session.end')
+    this.signal('access.cancel')
+    this.ws?.close()
+    this.pc?.close()
+    $('screen').srcObject=null
+    $('session').hidden=$('ref').hidden=$('waiting').hidden=true
+    $('home').hidden=$('request').hidden=false
+    text('feedback',errors[reason]||errors.failed)
+    text('requestButton',this.ready?'New request':'Retry')
+    current=null
+  }
+}
+$('request').querySelector('button').id='requestButton'
+$('request').onsubmit=e=>{
+  e.preventDefault()
+  if(current||!id)return
+  if($('stage').dataset.used){location.replace('/connect?id='+id);return}
+  const attempt=current=new Attempt()
+  attempt.start().catch(()=>attempt.end('failed'))
+}
+$('cancel').onclick=()=>current?.end('access.cancel')
+$('end').onclick=()=>current?.end('ended')
+addEventListener('pagehide',()=>current?.end('ended'))
