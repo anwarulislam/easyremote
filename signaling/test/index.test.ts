@@ -23,6 +23,7 @@ it("consumes a grant once and never accepts a late or wrong-role decision", () =
 
 it("labels browser families without forwarding untrusted user-agent text", () => {
 	expect(browserLabel("Mozilla/5.0 (iPhone) CriOS/123 Safari/604")).toBe("Chrome on iPhone");
+	expect(browserLabel("(Macintosh) HeadlessChrome/159 Safari/537")).toBe("Chrome on Mac");
 	expect(browserLabel("(iPad) FxiOS/123 Mobile Safari/604")).toBe("Firefox on iPad");
 	expect(browserLabel("(Windows NT) Chrome/132 Safari/537 Edg/132")).toBe("Edge on Windows");
 	expect(browserLabel("(Android) Chrome/113 SamsungBrowser/11")).toBe(

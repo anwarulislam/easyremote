@@ -87,7 +87,7 @@ export function browserLabel(header: string | null) {
 	else if (/\b(?:OPR|OPiOS)\//i.test(ua)) browser = "Opera";
 	else if (/SamsungBrowser\//i.test(ua)) browser = "Samsung Internet";
 	else if (/\b(?:FxiOS|Firefox)\//i.test(ua)) browser = "Firefox";
-	else if (/\b(?:Chrome|CriOS|Chromium)\//i.test(ua)) browser = "Chrome";
+	else if (/\b(?:Chrome|HeadlessChrome|CriOS|Chromium)\//i.test(ua)) browser = "Chrome";
 	else if (/\bSafari\//i.test(ua)) browser = "Safari";
 	const device = /iPad/i.test(ua)
 		? "iPad"
