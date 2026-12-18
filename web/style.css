@@ -1538,7 +1538,8 @@ dialog select:hover {
 #stage.cursor-embedded {
   cursor: none !important;
 }
-#stage.cursor-embedded #touchCursor {
+#stage.cursor-embedded #touchCursor,
+#stage.cursor-embedded #cursorMagnifier svg {
   display: none;
 }
 #stage.cursor-baked:not(.drag-active),
@@ -1946,8 +1947,28 @@ body.touch-mode #viewer:has(#mouseDock:not([hidden])) #transferStack {
   transform: translateX(-50%);
   bottom: calc(max(12px, env(safe-area-inset-bottom)) + 90px);
 }
-#viewer:has(#connection:not([hidden])) #touchCursor {
+#viewer:has(#connection:not([hidden])) :is(#touchCursor, #cursorMagnifier) {
   display: none;
+}
+#cursorMagnifier {
+  position: absolute;
+  width: var(--lens-width);
+  z-index: 1;
+  pointer-events: none;
+  left: clamp(max(10px, env(safe-area-inset-left)), var(--lens-x), calc(100% - var(--lens-width) - max(10px, env(safe-area-inset-right))));
+  overflow: hidden;
+  border-radius: 18px;
+  background: var(--bg);
+  box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.92), 0 4px 20px rgba(0, 0, 0, 0.48);
+}
+#cursorMagnifier canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+#cursorMagnifier svg {
+  position: absolute;
+  filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.45));
 }
 #touchCursor {
   position: absolute;
@@ -1961,14 +1982,16 @@ body.touch-mode #viewer:has(#mouseDock:not([hidden])) #transferStack {
   will-change: transform;
   filter: drop-shadow(0 1.5px 2.5px rgba(0, 0, 0, 0.45));
 }
-#touchCursor svg {
+#touchCursor svg,
+#cursorMagnifier svg {
   display: block;
   transform: translate(calc(-1 * var(--cx, 3.8px)), calc(-1 * var(--cy, 2.3px)));
   transform-origin: var(--cx, 3.8px) var(--cy, 2.3px);
   scale: 1;
   transition: scale 0.08s ease-out;
 }
-#touchCursor.pressed svg {
+#touchCursor.pressed svg,
+#stage:has(#touchCursor.pressed) #cursorMagnifier svg {
   scale: 0.86;
 }
 @media (prefers-reduced-motion: reduce) {

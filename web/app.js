@@ -2,6 +2,7 @@ import { api } from './api.js';
 import { viewerMatchTarget } from './display-mode.js';
 import { initLanguage, onLanguageChange, t } from './i18n.js';
 import { createZoom, createDesktopView } from './zoom.js';
+import { createMagnifier } from './magnifier.js';
 import { installInput } from './input.js';
 import { installTransfer } from './transfer.js';
 import { installMobileUI } from './mobile-ui.js';
@@ -571,6 +572,7 @@ function startViewer() {
     touchViewer,
     stage,
     touchCursor: $('touchCursor'),
+    magnifier: phoneViewer ? createMagnifier($('cursorMagnifier'), video, zoom) : null,
     softKeyboard: $('softKeyboard'),
     mode: () => prefs?.touch || 'trackpad',
     getHost,
