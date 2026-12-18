@@ -14,7 +14,7 @@
 <div id="home">
 <header><a href="/" class="brand"><img width="36" height="36" src="/icon.svg" alt="">EasyRemote</a>
 <nav><a class="source" href="https://github.com/anwarulislam/easyremote/tree/REVISION">Source ↗</a>
-<a class="download" href="https://github.com/anwarulislam/easyremote/actions/workflows/preview.yml"><svg width="17" height="17" viewBox="0 0 20 20" aria-hidden="true"><path d="M10 2v11m-4-4 4 4 4-4M3 13v4h14v-4" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.7"/></svg>Mac preview</a></nav></header>
+<a class="download" href="https://github.com/anwarulislam/easyremote/releases/latest"><svg width="17" height="17" viewBox="0 0 20 20" aria-hidden="true"><path d="M10 2v11m-4-4 4 4 4-4M3 13v4h14v-4" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.7"/></svg>Download for Mac</a></nav></header>
 <main>
 <section class="hero">
 <div class="copy">
@@ -24,18 +24,11 @@
 <form id="connect" action="/connect" method="get">
 <label for="id">Remote ID</label>
 <div class="row"><input id="id" name="id" placeholder="000 000 000" inputmode="numeric" autocomplete="off" maxlength="17" required>
-<button class="primary">Connect <span>→</span></button></div>
+<button class="primary" id="requestButton" disabled>Connect <span>→</span></button>
+<button id="cancel" class="secondary" type="button" hidden>Cancel</button></div>
 </form>
-<form id="request" hidden>
-<label for="name">Your name <small>(optional)</small></label>
-<input id="name" autocomplete="off" maxlength="40" placeholder="What should the host see?">
-<label class="check"><input id="control" type="checkbox"> Request keyboard and mouse control</label>
-<div class="row"><button class="primary">Request Access</button><a href="/">Change ID</a></div>
-</form>
-<div id="waiting" hidden>
+<div id="waiting" hidden role="status"><span class="spinner"></span><span id="progress"></span></div>
 <div id="ref" hidden></div>
-<button id="cancel" class="secondary">Cancel request</button>
-</div>
 <div id="feedback" role="status" aria-live="polite"></div>
 <p class="note"><svg width="16" height="17" viewBox="0 0 20 21" aria-hidden="true"><path d="M4 9H16V18H4ZM6 9V6a4 4 0 1 1 8 0v3m-4 3v3" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" fill="none"/></svg>Every session needs approval on the Mac.</p>
 </div>
@@ -46,7 +39,7 @@
 <div id="computers"></div>
 </section>
 </main>
-<footer><span>Mac preview · Apple Silicon, macOS 13+</span><a href="https://github.com/anwarulislam/easyremote/blob/REVISION/README.md#testing">Test instructions ↗</a></footer>
+<footer><span>EasyRemote 1.0.0 · Apple Silicon, macOS 13+</span><a href="https://github.com/anwarulislam/easyremote/blob/REVISION/README.md#testing">Test instructions ↗</a></footer>
 </div>
 <div id="session" hidden>
 <div id="stage" tabindex="0" aria-label="Remote desktop">

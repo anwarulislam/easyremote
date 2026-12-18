@@ -9,7 +9,11 @@ const b64 = (bytes: ArrayBuffer) => btoa(String.fromCharCode(...new Uint8Array(b
 type Message = Record<string, string>;
 async function open(path: string) {
 	const res = await exports.default.fetch(origin + "/v1/" + path, {
-		headers: { Upgrade: "websocket", Origin: origin },
+		headers: {
+			Upgrade: "websocket",
+			Origin: origin,
+			"User-Agent": "Mozilla/5.0 (iPhone) CriOS/123 Safari/604",
+		},
 	});
 	expect(res.status).toBe(101);
 	const ws = res.webSocket!;
@@ -80,7 +84,12 @@ it("rejects replay, cancellation, stale grant, duplicate viewer and injection be
 	a.send("access.request", access);
 	const first = await a.next();
 	expect(first.type).toBe("access.pending");
-	expect((await host.next()).reference).toBe(first.reference);
+	expect(await host.next()).toMatchObject({
+		reference: first.reference,
+		browser: "Chrome on iPhone",
+		name: "Chrome on iPhone",
+		control: false,
+	});
 	expect((await (await open(path)).next()).type).toBe("unavailable");
 	a.send("access.cancel", { requestId: first.requestId });
 	expect((await host.next()).type).toBe("access.cancel");

@@ -47,6 +47,10 @@ try {
   page.on('websocket',ws=>{
     function frame(direction,payload){
       const m=JSON.parse(payload)
+      if(m.type==='access.request'){
+        assert.equal(m.control,true)
+        assert.equal(m.name,'')
+      }
       const candidates=m.sdp?[...new Set([...m.sdp.matchAll(/ typ (srflx|relay|prflx|host)/g)].map(match=>match[1]))]:[]
       console.log(direction,m.type,payload.length,'bytes',...candidates)
       assert.ok(!candidates.includes('relay'))
@@ -54,28 +58,36 @@ try {
     ws.on('framereceived',({payload})=>frame('received',payload))
     ws.on('framesent',({payload})=>frame('sent',payload))
   })
-  await page.goto(origin)
+  const homeURL=origin+'/?test'
+  await page.goto(homeURL)
   await page.screenshot({path:'.build/desktop.png'})
   await page.setViewportSize({width:390,height:844})
   await page.screenshot({path:'.build/mobile.png'})
   for(let i=0;i<100&&!id;i++)await delay(100)
   assert.ok(id,'host did not enroll')
-  await page.fill('#id',id)
-  await page.click('#connect button')
-  await page.waitForSelector('#requestButton')
+  assert.equal(await page.locator('input[type=checkbox],#name,#request').count(),0)
+  await page.goto(origin+'/connect?id='+id)
+  assert.equal((await page.inputValue('#id')).replaceAll(' ',''),id)
+  await delay(450)
+  assert.equal(prompts,0,'link preview triggered a request')
+  await page.goto(homeURL)
   for(let n=1;n<=(blocked?1:2);n++){
     request=null
-    await delay(400)
-    assert.equal(prompts,n-1,'link preview triggered a request')
-    if(origin.startsWith("https:"))await page.goto(page.url()+"&test")
-    await page.click('#requestButton')
+    assert.equal(prompts,n-1,'auto request without a click')
+    if(n===1){
+      await page.fill('#id',id.slice(0,3)+'-'+id.slice(3,6)+' '+id.slice(6))
+      await page.click('#requestButton')
+    }else{
+      await page.click('#computers a')
+    }
+    assert.equal(page.url(),homeURL,'Connect should stay on the homepage')
     await page.waitForSelector('#ref',{timeout:6000})
     for(let i=0;i<30&&!request;i++)await delay(100)
     assert.equal(await page.innerText('#ref'),'Request '+request)
     assert.equal(await page.isVisible('#session'),false)
     if(n===1){
       const other=await ctx.newPage()
-      await other.goto(page.url())
+      await other.goto(origin+'/connect?id='+id)
       await other.click('#requestButton')
       await other.getByText(/Mac is unavailable/).waitFor({timeout:5000})
       await other.close()
@@ -95,7 +107,9 @@ try {
       console.log('Status',await page.innerText('#feedback'),await page.getAttribute('#direct','title'))
       throw e
     })
-    console.log('video + echo',n,Date.now()-t,'ms',await page.getAttribute('#direct','title'))
+    const route=await page.innerText('#direct')
+    console.log('video + echo',n,Date.now()-t,'ms',route,await page.getAttribute('#direct','title'))
+    if(process.env.EASYREMOTE_EXPECT_LOCAL)assert.equal(route,'Local')
     assert.equal(await page.innerText('#permission'),'View only')
     if(n===1){
       await page.click('#quality')
@@ -120,9 +134,12 @@ try {
       for(let i=0;i<160&&onlineCount<2;i++)await delay(100)
       assert.ok(onlineCount>=2,'availability did not return')
     }
-    await page.goto(origin)
-    await page.click('#computers a')
-    await page.waitForSelector('#requestButton')
+    await page.goto(homeURL)
+    if(n===1){
+      page.once('dialog',d=>d.accept('Studio'))
+      await page.click('#computers button')
+    }
+    await page.getByText('Studio',{exact:true}).waitFor({timeout:2000})
   }
   if(!blocked){assert.equal(prompts,2);console.log('PASS · two grants for two direct sessions')}
 }finally{

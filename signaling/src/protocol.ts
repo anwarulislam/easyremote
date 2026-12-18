@@ -78,3 +78,31 @@ export function next(
 			return null;
 	}
 }
+
+// Keep a coarse, unverified browser label only. User agents can be spoofed.
+export function browserLabel(header: string | null) {
+	const ua = (header ?? "").slice(0, 1024);
+	let browser = "Browser";
+	if (/\b(?:Edg|EdgA|EdgiOS|Edge)\//i.test(ua)) browser = "Edge";
+	else if (/\b(?:OPR|OPiOS)\//i.test(ua)) browser = "Opera";
+	else if (/SamsungBrowser\//i.test(ua)) browser = "Samsung Internet";
+	else if (/\b(?:FxiOS|Firefox)\//i.test(ua)) browser = "Firefox";
+	else if (/\b(?:Chrome|CriOS|Chromium)\//i.test(ua)) browser = "Chrome";
+	else if (/\bSafari\//i.test(ua)) browser = "Safari";
+	const device = /iPad/i.test(ua)
+		? "iPad"
+		: /iPhone/i.test(ua)
+			? "iPhone"
+			: /Android/i.test(ua)
+				? "Android"
+				: /Windows NT/i.test(ua)
+					? "Windows"
+					: /CrOS/i.test(ua)
+						? "ChromeOS"
+						: /Macintosh/i.test(ua)
+							? "Mac"
+							: /Linux/i.test(ua)
+								? "Linux"
+								: "";
+	return device ? browser + " on " + device : browser;
+}

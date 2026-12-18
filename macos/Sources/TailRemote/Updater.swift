@@ -126,7 +126,7 @@ final class AppUpdater {
         showAlerts: Bool = true,
         completion: (@MainActor (String?) -> Void)? = nil
     ) {
-        guard updatesEnabled else { completion?("Updates disabled for this preview."); return }
+        guard updatesEnabled else { completion?("Automatic updates are disabled."); return }
         switch state {
         case .checking, .downloading, .verifying, .installing:
             completion?(nil)

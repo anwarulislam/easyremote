@@ -1,6 +1,7 @@
 import { DurableObject } from "cloudflare:workers";
 import {
 	binding,
+	browserLabel,
 	checkSDP,
 	encoder,
 	fingerprintPattern,
@@ -22,6 +23,7 @@ type Client = {
 	stage?: Stage;
 	requestId?: string;
 	fingerprint?: string;
+	browser?: string;
 	control?: boolean;
 };
 type Device = { key: string; revoked: number };
@@ -126,6 +128,7 @@ export class Directory extends DurableObject<Env> {
 		const c: Client = { id, role, origin: url.origin, expires: Date.now() + 10000 };
 		if (role === "view") {
 			c.stage = "request";
+			c.browser = browserLabel(req.headers.get("User-Agent"));
 		} else {
 			c.nonce = crypto.randomUUID();
 			send(ws, "host.challenge", { id, action: role, nonce: c.nonce });
@@ -243,7 +246,15 @@ export class Directory extends DurableObject<Env> {
 					fingerprint,
 					expires: Date.now() + 45000,
 				});
-				send(h, "access.pending", { requestId, reference, name, control, fingerprint });
+				// Older Mac builds use the name field. Never forward arbitrary text to an approval panel.
+				send(h, "access.pending", {
+					requestId,
+					reference,
+					browser: c.browser,
+					name: c.browser,
+					control,
+					fingerprint,
+				});
 				send(ws, "access.pending", { requestId, reference, key: this.lookup(id).key });
 				return;
 			}

@@ -189,7 +189,7 @@ final class InternetHost: NSObject {
         guard online, let rid = m["requestId"] as? String, UUID(uuidString:rid) != nil else { throw InternetError.invalid }
         if type == "access.pending" {
             guard !reserved, !muted, permitted, let reference = m["reference"] as? String, reference.range(of:"^[0-9]{6}$",options:.regularExpression) != nil,
-                  let name = m["name"] as? String, name.utf8.count <= 160, let fp = m["fingerprint"] as? String,
+                  let fp = m["fingerprint"] as? String,
                   fp.range(of:"^([0-9A-F]{2}:){31}[0-9A-F]{2}$",options:.regularExpression) != nil else {
                 send("access.reject",["requestId":rid]); return
             }
@@ -211,7 +211,8 @@ final class InternetHost: NSObject {
                 return
             }
             #endif
-            let panel = ApprovalPanel(name:name, reference:reference, requested:m["control"] as? Bool == true, available:canControl)
+            let panel = ApprovalPanel(browser: m["browser"] as? String, reference: reference,
+                                      requested: m["control"] as? Bool == true, available: canControl)
             prompt = panel
             panel.result = { [weak self] granted, control in self?.decide(rid,allow:granted,control:control) }
             panel.show()
@@ -272,7 +273,7 @@ final class InternetHost: NSObject {
     }
     private func tick() {
         guard permitted, sharing || now < endAt, !canControl || !approved || AXIsProcessTrusted() else { end(); return }
-        prompt?.countdown.stringValue = "Expires in \(Int(ceil(endAt - now))) seconds"
+        prompt?.updateCountdown(Int(ceil(endAt - now)))
     }
     @objc private func suspend() { end() }
     func end() {
@@ -287,46 +288,4 @@ final class InternetHost: NSObject {
         advertise()
         update(online ? (muted ? "Requests muted" : "Online") : "Offline")
     }
-}
-
-@MainActor
-private final class ApprovalPanel: NSObject, NSWindowDelegate {
-    let window = NSPanel(contentRect:NSRect(x:0,y:0,width:410,height:305),styleMask:[.titled,.closable],backing:.buffered,defer:false)
-    let display = NSPopUpButton(frame:.zero,pullsDown:false)
-    let countdown = NSTextField(labelWithString:"Expires in 45 seconds")
-    let control = NSButton(checkboxWithTitle:"Control keyboard and mouse",target:nil,action:nil)
-    var result: ((Bool,Bool) -> Void)?
-    init(name:String,reference:String,requested:Bool,available:Bool) {
-        super.init()
-        window.title = "EasyRemote · Access request"
-        window.isReleasedWhenClosed = false
-        window.delegate = self; window.level = .floating; window.hidesOnDeactivate = false
-        let ref = NSTextField(labelWithString:"Request  " + reference)
-        ref.font = .monospacedDigitSystemFont(ofSize:23,weight:.semibold)
-        let from = NSTextField(labelWithString:"Unverified name · " + (name.isEmpty ? "Guest" : name))
-        from.lineBreakMode = .byTruncatingTail
-        from.widthAnchor.constraint(lessThanOrEqualToConstant:356).isActive = true
-        control.isEnabled = available; control.state = .off
-        if !available { control.title += requested ? " (unavailable)" : " (not requested)" }
-        let reject = NSButton(title:"Reject",target:self,action:#selector(deny))
-        reject.keyEquivalent = "\r"
-        let accept = NSButton(title:"Allow once",target:self,action:#selector(allow))
-        let actions = NSStackView(views:[reject,accept])
-        for screen in NSScreen.screens {
-            guard let n = screen.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? NSNumber else { continue }
-            display.menu?.addItem(withTitle:"View " + screen.localizedName,action:nil,keyEquivalent:"")
-            display.lastItem?.representedObject = n
-            if n.uint32Value == CGMainDisplayID() { display.selectItem(at:display.numberOfItems-1) }
-        }
-        display.widthAnchor.constraint(lessThanOrEqualToConstant:355).isActive = true
-        let stack = NSStackView(views:[ref,from,display,NSTextField(labelWithString:"View screen · Ask the caller to confirm the reference."),control,countdown,actions])
-        stack.orientation = .vertical; stack.alignment = .leading; stack.spacing = 12
-        stack.frame = NSRect(x:22,y:20,width:366,height:265)
-        window.contentView?.addSubview(stack)
-    }
-    func show(){ window.center(); NSApp.activate(ignoringOtherApps:true); window.makeKeyAndOrderFront(nil) }
-    func dismiss(){ result = nil; window.orderOut(nil) }
-    func windowWillClose(_ notification:Notification){ deny() }
-    @objc func deny(){ result?(false,false) }
-    @objc func allow(){ result?(true,control.state == .on) }
 }

@@ -1,6 +1,6 @@
 import { exports } from "cloudflare:workers";
 import { expect, it } from "vite-plus/test";
-import { next, binding } from "../src/protocol";
+import { next, binding, browserLabel } from "../src/protocol";
 import fixture from "../../shared/protocol/vectors.json";
 
 it("serves the protocol version and isolates private APIs", async () => {
@@ -19,4 +19,16 @@ it("consumes a grant once and never accepts a late or wrong-role decision", () =
 	expect(
 		new TextDecoder().decode(binding(fixture.origin, "host", fixture.id, fixture.nonce, "PUBLIC")),
 	).toBe(fixture.challenge);
+});
+
+it("labels browser families without forwarding untrusted user-agent text", () => {
+	expect(browserLabel("Mozilla/5.0 (iPhone) CriOS/123 Safari/604")).toBe("Chrome on iPhone");
+	expect(browserLabel("(iPad) FxiOS/123 Mobile Safari/604")).toBe("Firefox on iPad");
+	expect(browserLabel("(Windows NT) Chrome/132 Safari/537 Edg/132")).toBe("Edge on Windows");
+	expect(browserLabel("(Android) Chrome/113 SamsungBrowser/11")).toBe(
+		"Samsung Internet on Android",
+	);
+	expect(browserLabel("(Macintosh) Version/27 Safari/604")).toBe("Safari on Mac");
+	expect(browserLabel("Approve now")).toBe("Browser");
+	expect(browserLabel(null)).toBe("Browser");
 });

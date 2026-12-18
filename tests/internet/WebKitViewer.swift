@@ -29,7 +29,7 @@ func run() async {
         for _ in 0..<130 {
             try? await Task.sleep(nanoseconds:250_000_000)
             if !submitted {
-                let sent=await check("document.querySelector('#requestButton') ? (document.querySelector('#requestButton').click(), 'yes') : ''")
+                let sent=await check("document.querySelector('#connect')?.onsubmit && document.querySelector('#id')?.value ? (document.querySelector('#requestButton').click(), 'yes') : ''")
                 submitted = sent=="yes"
                 continue
             }
@@ -38,7 +38,7 @@ func run() async {
                  approved=true
                  out(ref)
             }
-            let status=await check("document.querySelector('#feedback')?.innerText")
+            let status=await check("document.querySelector('#feedback')?.innerText || document.querySelector('#progress')?.innerText")
             if last != status {
                 out("Viewer "+status)
                 last=status

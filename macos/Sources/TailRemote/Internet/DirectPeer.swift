@@ -73,6 +73,10 @@ final class DirectPeer: NSObject {
                                        fps: lowBandwidth ? 15 : 30)
     }
     private var task: Task<Void, Never>?
+    private let route = LocalRoute()
+    private var onLAN = false
+    private var localHostsOnly = false
+    private var fallback: Task<Void, Never>?
     private var closed = false
     private var ready = false
     private var remoteReady = false
@@ -116,7 +120,9 @@ final class DirectPeer: NSObject {
         frames = ScreenSource(source) { [weak self] in Task { @MainActor in self?.fail() } }
         let track = Self.factory.videoTrack(with: source, trackId: "screen")
         guard connection.add(track, streamIds: ["desktop"]) != nil else { throw InternetError.invalid }
-        try await connection.setRemoteDescription(RTCSessionDescription(type: .offer, sdp: offer))
+        let candidates = route.stage(offer)
+        localHostsOnly = candidates.localHostsOnly
+        try await connection.setRemoteDescription(RTCSessionDescription(type: .offer, sdp: candidates.first))
         guard !closed else { throw InternetError.invalid }
         let response = try await connection.answer(for: constraints)
         try await connection.setLocalDescription(response)
@@ -125,6 +131,19 @@ final class DirectPeer: NSObject {
             try await Task.sleep(nanoseconds: 100_000_000)
         }
         guard !closed, let sdp = connection.localDescription?.sdp, Self.valid(sdp) else { throw InternetError.invalid }
+        // Give the on-link candidates first chance to connect. Keep the same
+        // DTLS identity, single approval, negotiation deadline and ICE generation.
+        if !candidates.later.isEmpty {
+            fallback = Task { [weak self] in
+                do { try await Task.sleep(nanoseconds: 1_200_000_000) } catch { return }
+                guard let self, !closed, !ready, ![.connected, .completed].contains(connection.iceConnectionState) else { return }
+                for candidate in candidates.later {
+                    guard !closed, !ready else { return }
+                    let ice = RTCIceCandidate(sdp: candidate.sdp, sdpMLineIndex: candidate.index, sdpMid: nil)
+                    try? await connection.add(ice)
+                }
+            }
+        }
         return sdp
     }
 
@@ -134,12 +153,20 @@ final class DirectPeer: NSObject {
         let selected = stats.values.compactMap { $0.values["selectedCandidatePairId"] as? String }.first
         guard let id = selected, let pair = stats[id], pair.values["state"] as? String == "succeeded" else { return nil }
         var kinds = [String]()
+        var addresses = [String]()
         for side in ["localCandidateId","remoteCandidateId"] {
             guard let candidate = pair.values[side] as? String,
                   let kind = stats[candidate]?.values["candidateType"] as? String,
                   ["host","srflx","prflx"].contains(kind) else { return nil }
             kinds.append(kind)
+            let values = stats[candidate]?.values
+            addresses.append((values?["address"] ?? values?["ip"]) as? String ?? "")
         }
+        // WebRTC can redact a remote mDNS host's address in the statistics.
+        // Infer locality only when all signaled host candidates were on-link.
+        let redactedLAN = addresses[1].isEmpty && kinds[1] == "host" && localHostsOnly
+        onLAN = kinds[0] == "host" && kinds[1] != "srflx" && route.onLink(addresses[0])
+            && (redactedLAN || route.onLink(addresses[1]) || addresses[1].hasSuffix(".local"))
         return kinds.joined(separator: " / ")
     }
 
@@ -161,7 +188,7 @@ final class DirectPeer: NSObject {
                 guard !closed else { return }
                 lastPing = ProcessInfo.processInfo.systemUptime
                 ready = true
-                connected(selected)
+                connected((onLAN ? "Local · " : "") + selected)
                 guard !closed else { return }
                 try await startCapture()
                 var tick = 0
@@ -173,8 +200,8 @@ final class DirectPeer: NSObject {
                     #endif
                     tick += 1
                     if tick % 20 == 0 {
-                        send("session.ping")
                         guard await pair() != nil else { return fail() }
+                        send("session.ping")
                     }
                 }
             } catch { fail() }
@@ -210,7 +237,7 @@ final class DirectPeer: NSObject {
 
     private func send(_ type: String) {
         guard let channel, channel.readyState == .open, channel.bufferedAmount < 65536,
-              let bytes = try? JSONSerialization.data(withJSONObject: ["type": type,"requestId": request])
+              let bytes = try? JSONSerialization.data(withJSONObject: ["type": type, "requestId": request, "local": onLAN])
         else { return }
         _ = channel.sendData(RTCDataBuffer(data: bytes, isBinary: false))
     }
@@ -251,6 +278,7 @@ final class DirectPeer: NSObject {
     func close() {
         guard !closed else { return }
         closed = true
+        fallback?.cancel(); fallback = nil
         task?.cancel(); task = nil
         send("session.end")
         input?.releaseHeld(); input = nil

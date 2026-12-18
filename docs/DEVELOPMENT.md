@@ -51,7 +51,13 @@ EASYREMOTE_BROWSER=firefox node tests/internet/direct.mjs
 
 The WebKit test launches an ephemeral macOS WKWebView with a hidden 390 × 706 viewport. This exercises WebKit's timer throttling without needing Safari remote automation. The Firefox test uses an isolated profile. Both request two fresh approvals and check generated video and a direct message. To test the deployed site and WSS broker, append `https://remote.anwar.bd` to either Node test command. These tests still need separate devices and networks to assess NAT traversal.
 
-Use `TAILREMOTE_SKIP_WEBRTC=1` only for the inherited private HTTP suite on an isolated build. All Internet builds require the pinned WebRTC framework. Both the executable and framework are signed. A missing Developer ID or notary profile prevents the official release script from proceeding. CI on main uploads an ad hoc zip and SHA-256 manifest. The separate signed workflow requires Apple credentials, runs macos/release.sh and produces signed artifacts. Do not tag or publish a stable build until the release checklist in plan.md passes. Use independent EasyRemote tags and corresponding source.
+Use `TAILREMOTE_SKIP_WEBRTC=1` only for the inherited private HTTP suite on an isolated build. All Internet builds require the pinned WebRTC framework. Both the executable and framework are signed. A missing Developer ID or notary profile prevents the official release script from proceeding. CI on main uploads an ad hoc zip and SHA-256 manifest.
+
+## Versioned releases
+
+Run `python3 scripts/set-version.py v1.0.0` with the new version, update the changelog and documentation, and commit to EasyRemote main before tagging. Push only the intended tag with `git push origin refs/tags/v1.0.0` after creating it locally. Numeric X.Y.Z tags with or without a leading v start the release workflow. It checks the tag's ancestry, stamps version metadata, tests the sources, verifies the archives and creates a public GitHub release. The website links to the latest release. The Worker deploy remains a separate operation from a published commit.
+
+The workflow uses `macos/package-adhoc.sh` only when no Apple credentials are configured. Release notes identify these builds as ad hoc signed and unnotarized. When any signing credential is present, the full signed path is required. Configure MACOS_CERT_P12, MACOS_CERT_PASSWORD, APPLE_ID, APPLE_TEAM_ID and APPLE_APP_PASSWORD to use `macos/release.sh`. Failed signing, notarization or validation stops publication. Windows and Linux version defaults follow the same script. Their packaging remains disabled.
 
 ## Deployment
 

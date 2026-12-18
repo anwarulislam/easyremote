@@ -33,9 +33,13 @@ Once the DNS cache expired, the standard Chrome and native Mac test ran through 
 
 Firefox 162 with H.264 and the local broker passed two sessions in 6.99 s and 6.90 s. The host reported host / prflx and Firefox reported host / host. A Playwright WebKit build gathered no candidates in 20 seconds and failed closed. The Mac's system WKWebView gathered host and srflx candidates, but it throttled the old polling loop when hidden. With a single gathering deadline and a completion listener, both WKWebView sessions decoded the pattern and echoed a message on host / host pairs. These were same-machine tests without a live desktop, so real phone, Safari app and cross-network results remain open.
 
-## Before release
+## EasyRemote 1.0.0
 
-These are open checks. Keep the preview label until they pass.
+Connect sent a control request directly from the homepage. A QR-style link caused no prompt until Connect. Recents used the saved nickname and sent a fresh request. The macOS UI smoke test checked the large primary and secondary actions, default control, view-only opt-out, disabled Accessibility and a single decision. Chrome and system WebKit selected local paths in generated-video tests. A separate test exercised delayed non-local candidates and cancellation with a simulated ICE connection. Real routed networks, VLAN isolation and physical keyboard input need separate testing.
+
+## Remaining validation
+
+The first version is ad hoc signed for testing. Complete these checks before broader distribution.
 
 - Follow [the physical two-session test](../README.md#testing) using a real Mac screen, a second device, home Wi-Fi and mobile data with Tailscale off. Repeat on independent providers, IPv6 and a restrictive network. Include real blocked UDP, STUN failure and carrier NAT. Record only candidate kinds and timing.
 - Verify actual Screen Recording and Accessibility denials, held-key release, secure fields, local termination, dismissal, mute, sleep, lock, app quit and abrupt browser loss. Verify Keychain persistence through reboot, key loss and ID reset. Confirm no prompt without explicit request and no replay.

@@ -97,6 +97,31 @@ enum UITestHarness {
 
     private static func runSmoke(_ delegate: AppDelegate) {
         log("[ui-smoke] start")
+        let panel = ApprovalPanel(browser: "Chrome on Mac", reference: "035612", requested: true, available: true)
+        panel.window.layoutIfNeeded()
+        panel.window.contentView?.layoutSubtreeIfNeeded()
+        check(panel.control.state == .on && panel.control.isEnabled, "approval-control-default")
+        check(panel.approve.variant == .primary && panel.reject.variant == .secondary, "approval-button-styles")
+        if let path = ProcessInfo.processInfo.environment["EASYREMOTE_UI_SNAPSHOT"],
+           let root = panel.window.contentView, let rep = root.bitmapImageRepForCachingDisplay(in: root.bounds) {
+            root.cacheDisplay(in: root.bounds, to: rep)
+            try? rep.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: path))
+        }
+        check(panel.approve.frame.width >= 165 && panel.approve.frame.height >= 34, "approval-button-size")
+        check(abs(panel.reject.frame.width - panel.approve.frame.width) < 1, "approval-alignment")
+        var decisions = [(Bool, Bool)]()
+        panel.result = { decisions.append(($0, $1)) }
+        panel.control.state = .off
+        panel.approve.onClick?()
+        panel.reject.onClick?()
+        check(decisions.count == 1 && decisions[0].0 && !decisions[0].1, "approval-opt-out-and-single-use")
+        panel.dismiss()
+        let denied = ApprovalPanel(browser: nil, reference: "000002", requested: true, available: false)
+        check(!denied.control.isEnabled && denied.control.state == .off, "approval-accessibility-missing")
+        denied.result = { decisions.append(($0, $1)) }
+        denied.reject.onClick?()
+        check(decisions.count == 2 && !decisions[1].0 && !decisions[1].1, "approval-rejected")
+        denied.dismiss()
         for bits in 0..<32 {
             let gate = InternetInputGate(granted: bits & 1 != 0, ready: bits & 2 != 0, unlocked: bits & 4 != 0,
                                          accessible: bits & 8 != 0, secure: bits & 16 != 0)

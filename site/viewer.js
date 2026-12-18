@@ -1,9 +1,10 @@
-import {normalize,display,recents,replace,remember,fingerprint,selected} from './identity.mjs'
+import {normalize,display,recents,replace,remember,fingerprint,selected,applyDirectAnswer} from './identity.mjs'
 import {inputSender,installInput} from '../web/input.js'
 import {createZoom,createDesktopView} from '../web/zoom.js'
 import {createMagnifier} from '../web/magnifier.js'
 const $=id=>document.getElementById(id)
-const id=normalize(new URL(location.href).searchParams.get('id'))
+const params=new URL(location.href).searchParams
+let id=normalize(params.get('id'))
 const text=(name,s)=>$(name).textContent=s
 const decode=s=>Uint8Array.from(atob(s),x=>x.charCodeAt(0))
 const encode=s=>new TextEncoder().encode(s)
@@ -35,7 +36,15 @@ function render(){
     const div=document.createElement('div')
     div.className='computer'
     div.innerHTML=icon+'<a><strong></strong><p></p></a><button>Rename</button><button>Forget</button>'
-    div.querySelector('a').href='/connect?id='+row.id
+    const link=div.querySelector('a')
+    link.href='/connect?id='+row.id
+    link.onclick=e=>{
+      if(e.metaKey||e.ctrlKey||e.shiftKey||e.altKey)return
+      e.preventDefault()
+      if(current)return
+      $('id').value=display(row.id)
+      $('connect').requestSubmit()
+    }
     div.querySelector('strong').textContent=row.nickname||display(row.id)
     div.querySelector('p').textContent=(row.nickname?display(row.id)+' · ':'')+new Date(row.time).toLocaleString()
     const [rename,forget]=div.querySelectorAll('button')
@@ -49,17 +58,22 @@ function render(){
 }
 $('clear').onclick=()=>{if(confirm('Forget all computers saved in this browser?')){replace([]);render()}}
 render()
+// A pasted link or QR scan pre-fills the ID. Only Connect or a recent computer sends a request.
+if(id)$('id').value=display(id)
 $('connect').onsubmit=e=>{
   e.preventDefault()
-  const next=normalize($('id').value)
-  if(next)location.assign('/connect?id='+next)
-  else text('feedback','Enter the nine digits shown on the Mac.')
+  if(current)return
+  id=normalize($('id').value)
+  if(!id){text('feedback','Enter the nine digits shown on the Mac.');return}
+  $('id').value=display(id)
+  const attempt=current=new Attempt()
+  attempt.start().catch(()=>attempt.end('failed'))
 }
-if(id){
-  $('connect').hidden=$('recent').hidden=true
-  $('request').hidden=false
-  text('title',display(id))
-  text('summary','Ask the person at this Mac to share their screen. They choose what you can do.')
+function waiting(active){
+  $('id').disabled=$('requestButton').hidden=active
+  $('waiting').hidden=$('cancel').hidden=!active
+  $('ref').hidden=true
+  $('recent').inert=active
 }
 const errors={
   unavailable:'This Mac is unavailable. Check the ID and ask the host to turn on Internet sharing.',
@@ -71,6 +85,11 @@ const errors={
   ended:'Session ended. A new session needs fresh approval.',
   changed:'The device key has changed. Confirm the Mac’s identity with its owner and forget the saved computer before requesting again.'
 }
+if(params.has('result')){
+  const result=params.get('result')
+  if(['ended','failed'].includes(result))text('feedback',errors[result])
+  history.replaceState(null,'','/')
+}
 let current
 class Attempt {
   active=true
@@ -79,9 +98,9 @@ class Attempt {
   remoteReady=false
   localReady=false
   async start(){
-    $('request').hidden=true
-    $('waiting').hidden=false
-    text('feedback','Preparing your request…')
+    waiting(true)
+    text('feedback','')
+    text('progress','Requesting access…')
     this.deadline=setTimeout(()=>this.end('access.expired'),55000)
     const pc=this.pc=new RTCPeerConnection({iceServers:[{urls:'stun:stun.cloudflare.com:3478'}],bundlePolicy:'max-bundle'})
     const receiver=pc.addTransceiver('video',{direction:'recvonly'})
@@ -101,6 +120,10 @@ class Attempt {
         if(typeof e.data!=='string'||e.data.length>1024)throw Error()
         const m=JSON.parse(e.data)
         if(m.requestId!==this.requestId)throw Error()
+        if(m.type==='session.ready'||m.type==='session.ping'){
+          this.local=m.local===true
+          text('direct',this.local?'Local':'Direct')
+        }
         if(m.type==='session.end')this.end('ended')
         else if(m.type==='session.ping')this.pong=performance.now()
         else if(m.type==='session.ready'){this.remoteReady=true;this.join()}
@@ -113,7 +136,7 @@ class Attempt {
     const url=new URL('/v1/view?id='+id,location.href)
     url.protocol=location.protocol==='https:'?'wss:':'ws:'
     const ws=this.ws=new WebSocket(url)
-    ws.onopen=()=>this.signal('access.request',{name:$('name').value.trim(),control:$('control').checked,fingerprint:this.fp})
+    ws.onopen=()=>this.signal('access.request',{name:'',control:true,fingerprint:this.fp})
     ws.onmessage=e=>{this.message(e.data).catch(()=>this.end('failed'))}
     ws.onclose=ws.onerror=()=>{if(!this.ready&&!this.answered)this.end(this.approved?'failed':'unavailable')}
   }
@@ -138,7 +161,7 @@ class Attempt {
       if(old&&old.fingerprint!==this.keyHash)return this.end('changed')
       $('ref').hidden=false
       text('ref','Request '+m.reference)
-      text('feedback','Waiting for approval. Confirm the reference with the person at the Mac.')
+      text('progress','Waiting for approval on the Mac…')
       return
     }
     if(!this.requestId||this.requestId!==m.requestId)throw Error()
@@ -147,7 +170,7 @@ class Attempt {
       this.control=m.control===true
       clearTimeout(this.deadline)
       this.deadline=setTimeout(()=>this.end('failed'),20000)
-      text('feedback','Approved. Checking the direct connection…')
+      text('progress','Approved. Checking local and Internet connections…')
       await this.pc.setLocalDescription(this.offer)
       await waitForCandidates(this.pc)
       if(!this.active)return
@@ -163,7 +186,7 @@ class Attempt {
     if(!await crypto.subtle.verify({name:'ECDSA',hash:'SHA-256'},key,decode(m.signature),encode(fields.join('\n'))))throw Error()
     if(!this.active)return
     this.answered=true
-    await this.pc.setRemoteDescription({type:'answer',sdp:m.sdp})
+    this.fallback=await applyDirectAnswer(this.pc,m.sdp,()=>this.active&&!this.ready)
   }
   async open(){
     for(let i=0;i<25&&this.active&&!this.pair;i++){
@@ -178,7 +201,6 @@ class Attempt {
   join(){
     if(this.ready||!this.active||!this.localReady||!this.remoteReady)return
     this.ready=true
-    $('stage').dataset.used='yes'
     this.pong=performance.now()
     clearTimeout(this.deadline)
     this.pulse=setInterval(async()=>{
@@ -232,28 +254,26 @@ class Attempt {
   end(reason){
     if(!this.active)return
     this.active=false
-    clearTimeout(this.deadline);clearTimeout(this.videoTimeout);clearInterval(this.pulse)
+    clearTimeout(this.deadline);clearTimeout(this.videoTimeout);clearTimeout(this.fallback);clearInterval(this.pulse)
     this.input?.releaseAll(false)
     this.direct('session.end')
     this.signal('access.cancel')
     this.ws?.close()
     this.pc?.close()
     $('screen').srcObject=null
-    $('session').hidden=$('ref').hidden=$('waiting').hidden=true
-    $('home').hidden=$('request').hidden=false
+    $('session').hidden=true
+    $('home').hidden=false
+    waiting(false)
     text('feedback',errors[reason]||errors.failed)
-    text('requestButton',this.ready?'New request':'Retry')
     current=null
+    // Dispose of the private viewer's global input listeners after a session.
+    if(this.ready&&!this.leaving)location.replace('/?result='+(reason==='ended'?'ended':'failed'))
   }
 }
-$('request').querySelector('button').id='requestButton'
-$('request').onsubmit=e=>{
-  e.preventDefault()
-  if(current||!id)return
-  if($('stage').dataset.used){location.replace('/connect?id='+id);return}
-  const attempt=current=new Attempt()
-  attempt.start().catch(()=>attempt.end('failed'))
-}
+$('requestButton').disabled=false
 $('cancel').onclick=()=>current?.end('access.cancel')
 $('end').onclick=()=>current?.end('ended')
-addEventListener('pagehide',()=>current?.end('ended'))
+addEventListener('pagehide',()=>{
+  if(current){current.leaving=true;current.end('ended')}
+})
+addEventListener('pageshow',e=>{if(e.persisted)location.reload()})
