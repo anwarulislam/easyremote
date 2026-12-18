@@ -1,42 +1,13 @@
-# Security Policy
+# EasyRemote preview security
 
-## Security Model
+Use Internet sharing only with someone you trust. Control gives that person the ability to operate your signed-in desktop, including applications and data you can access. Stop at the menu bar, disable Internet sharing or lock the Mac. The reference helps match the pending request during a call. It does not establish a person's identity.
 
-TailRemote is designed around peer-to-peer, end-to-end encrypted remote access:
+## Trust and data
 
-- **Tailscale mode (default)**: All signaling and media run directly over your private Tailscale WireGuard tailnet via Tailscale Serve HTTPS (`7443`) and WebRTC DTLS/SRTP, with no third-party relay servers and no TailRemote account.
-- **LAN / VPN mode**: Serves the web UI, authentication, and signaling over plain HTTP (no built-in TLS) using a host-generated access token, per-IP rate limiting, and `HttpOnly`/`SameSite` session cookies, with WebRTC DTLS/SRTP for media and data. Transport protection for HTTP authentication and signaling depends on your trusted LAN or encrypted VPN/mesh tunnel—do not expose the LAN / VPN port directly to the public internet or untrusted networks.
-- **Privileged input (Remote Unlock)**: Uses a minimal local-only helper (`SMAppService` LaunchDaemon on macOS, Windows Service on Windows) that accepts input only from the authenticated local host process.
+* The Mac stores a P-256 signing key in the user's local Keychain. A public nine-digit ID is a routing address. The broker stores ID, public key, key version, registration time and revocation flag. It has no searchable directory. Muted, unknown and busy IDs return the same unavailable response.
+* A Cloudflare Worker serves the viewer and brokers signaling. Cloudflare handles connection metadata including IP addresses. Requests and WebRTC setup include temporary names, fingerprints, network candidates and SDP. No application code logs those payloads. Idle host presence and pending request metadata use hibernatable sockets. Indexed storage holds device registrations. Signaling is rate limited and each request is bound to one socket and certificate.
+* The browser trusts the website's code and the initial device key supplied by the broker. The Mac signs the answer and grant. A saved device key fingerprint is checked on subsequent visits. Browser history can contain IDs. Recents contains only ID, nickname, last successful time and fingerprint. Clearing browser data removes it.
+* Screen content and authorized input use encrypted direct WebRTC after both peers verify their selected pair. The other peer can learn your network address and can record what it sees. No application relay, TURN configuration, server capture or default unattended Internet access exists.
+* The private Tailscale and LAN modes use separate authorization and do not require the broker. Their permission model differs. Disable unused modes. Another remote-access product with independent OS permissions is outside EasyRemote's control. Do not approve requests while anyone else can control the desktop.
 
-## Release Integrity & Privacy
-
-- Official published releases on `github.com/LewisOrton/tailremote/releases` are built directly from public source on GitHub-hosted Actions runners and ship with SHA-256 checksums (`SHA256SUMS.txt`), GitHub build provenance attestations, and OS code signatures (Apple Developer ID signing and notarization on macOS; Authenticode EV on Windows when signing is configured; unsigned CI or fork builds are for testing only).
-- TailRemote collects zero telemetry, analytics, or user data. All video, audio, and input stays peer-to-peer on your own network.
-
-## Supported Versions
-
-Security fixes are released for the latest version of TailRemote.
-
-| Version | Supported |
-| :--- | :--- |
-| Latest release | Yes |
-| Older releases | No (please update to the latest release) |
-
-## Crash Dump & Diagnostic Privacy
-
-- **Do not attach `.dmp` process/memory dumps or public cloud-drive dump links to public GitHub issues**, as memory dumps may contain private paths, clipboard contents, or session data.
-- For public bug reports, share only redacted `tailremote status` output, `Copy for AI` diagnostics, or plain-text stack traces.
-- If a raw crash dump is requested for investigation, send it privately to **`hello@lewiso.com`** (prefer minimal thread/stack minidumps over full memory dumps). Dumps are deleted immediately after investigation.
-
-## Reporting a Vulnerability
-
-**Please do not report security vulnerabilities through public GitHub issues.**
-
-Instead, use **[GitHub Private Vulnerability Reporting (Security Advisories)](https://github.com/LewisOrton/tailremote/security/advisories/new)** to send a private report directly to Lewis Orton.
-
-Please include:
-- A clear description of the vulnerability and potential impact
-- Steps to reproduce or a minimal proof of concept
-- Affected platform (macOS, Windows, Linux / Omarchy, or Web viewer) and TailRemote version
-
-I aim to acknowledge reports within 48 hours and coordinate a fix before public disclosure.
+This preview has not undergone an independent security review. Report suspected vulnerabilities privately to the repository owner through [GitHub security advisories](https://github.com/anwarulislam/easyremote/security/advisories/new) if available. Keep live IDs, tokens, personal content and exploit details out of public issues.

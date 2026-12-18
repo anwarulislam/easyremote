@@ -1,127 +1,76 @@
-# Development, Packaging & Testing
+# Developing EasyRemote
 
-This document covers building TailRemote from source, signing/notarizing macOS releases, and running end-to-end tests.
-
----
-
-## Build from Source
-
-### macOS
-Requires Xcode Command Line Tools (Swift 5.10+) on Apple Silicon (macOS 13.0+):
+Use Apple Silicon, macOS 13+, current Xcode with XCTest, Node 24.22 or later in the 24.x line, Python 3.10+, CMake 3.26–3.31 and Chrome. Run from the repository root. Without full Xcode you can still build the app and run the browser, signaling and UI tests. On a Mac without CMake, a virtual environment works.
 
 ```sh
-./macos/install.sh
-open ~/Applications/TailRemote.app
-```
-
-This builds `TailRemote.app`, installs it to `~/Applications/TailRemote.app`, and symlinks the CLI to `/opt/homebrew/bin/tailremote`.
-
-Settings are persisted in `~/Library/Application Support/TailRemote/settings.json`.
-
-### Windows
-Requires CMake 3.24+ and Visual Studio 2022 Build Tools. See [windows/README.md](../windows/README.md) for full Windows setup and build instructions:
-
-```powershell
-.\windows\build.ps1 -Architecture x64
-```
-
-### Omarchy / Arch Linux
-Requires CMake, Ninja, GCC, `wayland`, `wayland-protocols`, `libpipewire`, `wl-clipboard`, and `curl`:
-
-```sh
+python3 -m venv .build/tools
+.build/tools/bin/pip install 'cmake>=3.26,<4'
+npm ci --prefix signaling
+export PATH="$PWD/.build/tools/bin:$PWD/signaling/node_modules/.bin:$PATH"
 ./tailrtc/scripts/build_mbedtls_min.sh
-cmake -S linux -B linux/build -G Ninja -DCMAKE_BUILD_TYPE=Release
-cmake --build linux/build
-ctest --test-dir linux/build --output-on-failure
+swift build --package-path macos
+./macos/build.sh --debug
+python3 tests/macos/ui_smoke_fuzz.py --app macos/.build/EasyRemote.app --timeout 45
+./macos/build.sh --release
+open macos/.build/EasyRemote.app
 ```
 
-### Slim WebRTC Source Build (macOS Benchmark / Receiver Harness Only)
-Production macOS, Windows, and Linux builds use the in-tree C `tailrtc/` engine. If you want to run the macOS head-to-head `MediaTransport` benchmark against libwebrtc M158 as a reference receiver:
+**Internet is off initially.** The packaged app connects to remote.anwar.bd only after you enable Internet sharing. Keychain service and app ID are `bd.anwar.easyremote.internet.v1` and `bd.anwar.easyremote`. The private loopback server uses 17681, Tailscale Serve uses 7543, and LAN defaults to 7544. The app uses its own preferences and a separate privileged helper for the inherited private feature. Automatic updates are disabled. If you need to run a previous app version, build its source revision and replace only EasyRemote.
+
+## Local broker and test viewer
 
 ```sh
-# macOS: build slim WebRTC.xcframework for the reference receiver / benchmark harness
-./scripts/webrtc/build-macos.sh
-TAILREMOTE_WEBRTC_LOCAL_PATH=/path/to/WebRTC.xcframework swift test --package-path macos
+npm run dev --prefix signaling -- -- --host 127.0.0.1 --port 5173
 ```
 
----
-
-## Packaging & Notarization (macOS Release)
-
-To build a signed `.dmg` and `.zip` for distribution (requires a `Developer ID Application` certificate):
+In a second terminal, use the same debug build. The generated moving pattern and echo mode are debug-only. They use a temporary key held in memory and never attach screen capture or input. Type the reference shown in the terminal to approve. Ctrl+C stops the host.
 
 ```sh
-# One-time setup for Apple notarization credentials
-xcrun notarytool store-credentials tailremote \
-  --apple-id <your-apple-id> \
-  --team-id <YOUR_TEAM_ID> \
-  --password <app-specific-password>
-
-# Build, sign with hardened runtime, notarize, and staple
-NOTARY_PROFILE=tailremote ./macos/release.sh
+"$(swift build --package-path macos --show-bin-path)/EasyRemote" --test-pattern http://127.0.0.1:5173
 ```
 
-Output artifacts are written to `macos/dist/`.
-
----
-
-## Choosing a viewer on macOS
-
-On the controlling Mac, open the TailRemote menu bar icon → **Viewer**.
-**Automatic** preserves the Chrome preference. **System Default** follows macOS.
-**Choose Browser…** saves the path to an application anywhere on disk.
-Select the app again if it moves. Supported Chromium browsers offer **Browser Tab**
-and **Standalone Window**. Yab receives a normal link and controls window
-placement through its own Small Window settings.
-
-### Forwarding keyboard shortcuts
-
-Install this build on both Macs, refresh older viewer tabs, and quit any
-standalone shortcut helper. On the controlling Mac, enable **Viewer → Forward
-All Shortcuts** and grant TailRemote Accessibility access when prompted.
-Use **Connect** and click the remote desktop. The menu bar icon turns green
-when forwarding is active. Press **⌃⇧⌘.** to turn it off locally.
-
-The single switch starts off, including after an upgrade from Command-only
-capture. Command, Control and Option combinations, including app switching
-and quit, go to the remote Mac. Ordinary typing and Shift alone continue
-through the browser. Shortcuts reserved by macOS may stay local.
-
-Connect records the viewer origin and selected browser in memory. The Mac
-app checks the frontmost browser, focused desktop and enclosing web address
-for every shortcut. Changing browsers or quitting clears those registrations.
-A manually opened URL needs a matching Connect registration in this session.
-There is no separate browser setting or trust prompt.
-
-## End-to-End Tests
-
-With a virtual display active on macOS, run the visual input fixture on the host:
+Open http://127.0.0.1:5173/ in Chrome. For a phone on cellular use `https://remote.anwar.bd` for both the debug host argument and the phone URL. The automated test starts its own isolated pattern host and types the reference into that process only. It checks two independent clients, consent, return visits and direct video. The blocked test simulates an empty candidate list. The outage test intentionally closes the signaling connection.
 
 ```sh
-swift tests/e2e/input-fixture.swift
+node --test tests/*.test.mjs tests/internet/*.test.mjs
+python3 scripts/minify-web.py --check
+python3 tests/web_smoke.py
+python3 tests/macos/test_release_contract.py
+swiftc macos/Sources/TailRemote/Platform/ViewerShortcuts.swift tests/ViewerShortcutTests.swift -o .build/shortcut-tests
+.build/shortcut-tests
+swift test --package-path macos --filter HostHTTPServerTests
+npm run typecheck --prefix signaling
+npm test --prefix signaling
+npm run build --prefix signaling
+EASYREMOTE_TEST_OUTAGE=1 node tests/internet/direct.mjs
+EASYREMOTE_TEST_BLOCKED=1 node tests/internet/direct.mjs
 ```
 
-On the viewer machine (Chrome + Node.js 22+):
+Use `TAILREMOTE_SKIP_WEBRTC=1` only for the inherited private HTTP suite on an isolated build. All Internet builds require the pinned WebRTC framework. Both the executable and framework are signed. A missing Developer ID or notary profile prevents the official release script from proceeding. CI on main uploads an ad hoc zip and SHA-256 manifest. The separate signed workflow requires Apple credentials, runs macos/release.sh and produces signed artifacts. Do not tag or publish a stable build until the release checklist in plan.md passes. Use independent EasyRemote tags and corresponding source.
+
+## Deployment
+
+The signaling project uses `cf`, Workers Static Assets, two rate limits and a SQLite-backed class exported as Directory. Run only from a clean, published commit so generated Source links match the bundle. The build copies an explicit list of assets and bundles the shared viewer modules. The Worker does not expose the Mac's private HTTP API.
 
 ```sh
-HEADED=1 node tests/e2e/viewer.mjs "$HOST_URL/display/virtual" --fixture
+cd signaling
+cf auth whoami
+npm run assets
+cf deploy --dry-run
+npm run deploy
+curl --fail https://remote.anwar.bd/v1/version
 ```
 
-## Releases in anwarulislam/tailremote
+Local cf dev uses simulated bindings and local SQLite. A hundred fixed ID-prefix shards bound object count and co-locate registrations, socket attachments and short-lived coordination. D1 is unnecessary at preview scale. Each shard synchronously inserts unique IDs. Its alarm expires pending requests. Host and viewer also enforce their own deadlines. Inspect [Worker limits](https://developers.cloudflare.com/workers/platform/pricing/), [Durable Object limits and billing](https://developers.cloudflare.com/durable-objects/platform/pricing/) and [STUN terms](https://developers.cloudflare.com/realtime/turn/faq/) before increasing traffic. The starting budgets are 4 enrollments and 20 other joins per source per minute per Cloudflare location. Shared IPs may hit these. Free allowances are shared with other applications on the account. No paid upgrade is required by this setup.
 
-Each push to main builds the newest stable upstream version whose commit
-is in main. The Release workflow refreshes the same GitHub release, including
-its tag, packages and checksums. Use the commit linked in the release notes
-to identify an exact build. The macOS app is ad hoc signed without Apple
-notarization and the Windows binaries are unsigned. Automatic publishing
-only targets GitHub. The upstream manual signing workflow stays available.
+## Upstream
 
-Review upstream releases runs every six hours and can also be run manually
-from Actions. It opens a PR for the latest stable tag, with no approval or
-merge step. Review workflow changes and resolve conflicts on the proposed
-branch. Choose **Create a merge commit** to keep the upstream commit in
-main's history. Squashing or rebasing loses the ancestry used to select the
-version. A closed PR stays closed until you reopen it.
+Origin is anwarulislam/easyremote. The mirror workflow fetches only LewisOrton/tailremote main and fast-forwards tailremote-main. A history rewrite or GitHub permission failure stops the sync. Review upstream code before merging it. There is no automatic merge. If GitHub disallows a workflow-file update through its built-in token, review that change and fast-forward the mirror from an authorized checkout.
 
-Run `tests/fork-release.sh` to exercise version selection, PR deduplication,
-first publish, superseded builds and asset replacement using local Git remotes.
+```sh
+git fetch --no-tags upstream main
+git log --oneline main..upstream/main
+git push origin refs/remotes/upstream/main:refs/heads/tailremote-main
+```
+
+The reference fork is tailremote-fork. Both source remotes have disabled push URLs in the development checkout. Documents under upstream and translated READMEs under i18n describe legacy TailRemote. For future ports see plan.md.

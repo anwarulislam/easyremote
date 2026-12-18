@@ -1,0 +1,37 @@
+# Preview validation and transport decision
+
+## Actual paths
+
+```text
+Mac  ── outbound WSS ──> Cloudflare Worker + SQLite Durable Objects <── HTTPS/WSS ── browser
+Mac  ── STUN/UDP 3478 ─> stun.cloudflare.com                        <── STUN/UDP ── browser
+Mac  <================== direct WebRTC, DTLS/SRTP and SCTP =======================> browser
+```
+
+The site is static. The Worker checks Origin and limits upgrades. One enrolled host socket and a single pending viewer exchange JSON setup frames. The browser creates its offer locally before asking and sets it locally only after approval. The host and browser gather complete descriptions for one exchange. The signed answer covers request, viewer identity, grant and SDP. A successful selected pair and direct ready exchange precede capture. The broker drops the viewer socket on completion. The host keeps availability separate from media. See [wire contract](../shared/protocol/v1.md).
+
+TailRTC advertises host candidates in tailrtc/src/sdp_answer.c. Its STUN handling serves private-network connectivity checks. For Internet mode the preview uses the pinned full WebRTC M158 framework, native H.264 encoder factory and ScreenCaptureKit. Both endpoints gathered host and server-reflexive addresses in tests. Keeping TailRTC for LAN and Tailscale avoids changing the private protocol or implementing full ICE in C. Costs include a larger app and a second media adapter. CPU, hardware encoder selection, battery use and cross-NAT reliability still require measurement.
+
+## Local record · 2026-12-18
+
+Commands are in [the development guide](DEVELOPMENT.md). The starting point was anwarulislam/tailremote at 33eebd2. Local environment was Apple Silicon, command-line Swift 6.4.2, Python 3.9, CMake 3.31.10, Node 24 and Chrome.
+
+| Check | Evidence |
+| --- | --- |
+| Inherited baseline | 135 Node tests, minifier and Chrome smoke passed. Minimal Mbed TLS built. The original Python release test needed deferred type annotations on Python 3.9. The local Swift test runner could not import XCTest without full Xcode. |
+| Mac | Debug and optimized app bundles built with WebRTC linked. Ad hoc code-sign verification succeeded. GUI smoke, the 240-step deterministic fuzzer and shortcut checks passed. |
+| Site and signaling | Three additional Node tests. Seven Worker tests for state transitions, expired and replayed decisions, identity, cancellation, origin, escalation, competing requests, rejection, revocation and SDP rejection. Type-check, build and cf deployment dry run passed. |
+| Two direct connections | Swift generated a moving 640×360 test pattern. Chrome decoded it and received an echo. One competing tab was denied. Re-entry via Recents required a second reference and approval. Selected pairs were host / host on each end. The local outage run took 6.77 s and 6.62 s from approval to video and echo. Both offers were 4,397 bytes and answers 2,660 bytes, including the JSON envelopes. |
+| Direct-only checks | Quality changed 640×360 → 320×180 → 640×360. Video advanced for over seven seconds with signaling disconnected. Removing all candidates in a test browser produced a failure and no recent entry. A Chrome UDP preference alone did not block connectivity and was discarded as evidence. |
+| Issues found | Resolved a viewer teardown on rtc.complete, an incorrect console key, a reconnect race while authenticating and a stale i18n hash. A simulated reconnect test now waits for restored availability before requesting again. |
+
+## Before release
+
+These are open checks. Keep the preview label until they pass.
+
+- Follow [the physical two-session test](../README.md#testing) using a real Mac screen, a second device, home Wi-Fi and mobile data with Tailscale off. Repeat on independent providers, IPv6 and a restrictive network. Include real blocked UDP, STUN failure and carrier NAT. Record only candidate kinds and timing.
+- Verify actual Screen Recording and Accessibility denials, held-key release, secure fields, local termination, dismissal, mute, sleep, lock, app quit and abrupt browser loss. Verify Keychain persistence through reboot, key loss and ID reset. Confirm no prompt without explicit request and no replay.
+- Test desktop Safari, iOS/iPadOS Safari, Android Chrome and Firefox H.264 before claiming support. Desktop Chrome mobile layout emulation does not cover phone hardware.
+- Test Tailscale and LAN on active private networks with the broker down. Include shortcut forwarding, mobile gestures, clipboard, transfer and changing displays. Verify side-by-side installation, upgrade and removal on a clean Mac.
+- Compare idle and live signaling counters at both ends. Audio, Internet clipboard and file transfers remain disabled until their separate opt-ins, authorization checks and direct channels are implemented and tested. No transfer or audio measurement is claimed.
+- Complete independent security review, sustained usage and cost checks, Developer ID signing, notarization and matching public source and checksum verification.

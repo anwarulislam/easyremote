@@ -7,3 +7,9 @@ macos/dist/
 __pycache__/
 dist/
 tailrtc/.deps/
+.env
+.env.*
+*.p12
+*.p8
+*.key
+.dev.vars*
