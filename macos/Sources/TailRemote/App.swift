@@ -55,7 +55,29 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         set { UserDefaults.standard.set(newValue, forKey: "RecentDesktopNames") }
     }
 
+    static func makeMainMenu(target: AnyObject? = nil) -> NSMenu {
+        let mainMenu = NSMenu()
+        let appMenuItem = NSMenuItem()
+        mainMenu.addItem(appMenuItem)
+        let appMenu = NSMenu()
+        let quitItem = NSMenuItem(
+            title: AppLanguage.t("menu.quit"),
+            action: #selector(NSApplication.terminate(_:)),
+            keyEquivalent: "q"
+        )
+        quitItem.keyEquivalentModifierMask = .command
+        quitItem.target = target ?? NSApplication.shared
+        appMenu.addItem(quitItem)
+        appMenuItem.submenu = appMenu
+        return mainMenu
+    }
+
+    static func installMainMenu(on app: NSApplication, target: AnyObject? = nil) {
+        app.mainMenu = makeMainMenu(target: target ?? app)
+    }
+
     func applicationDidFinishLaunching(_ notification: Notification) {
+        Self.installMainMenu(on: NSApp)
         #if !EASYREMOTE_RELEASE_APP || EASYREMOTE_UI_TEST
         let uiTestMode = UITestHarness.isEnabled(CommandLine.arguments)
         #else
@@ -104,6 +126,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
 
         let resources = Bundle.main.resourceURL!.appendingPathComponent("Web")
+        let transfer = host.transfer
         server = HostHTTPServer(
             webRoot: resources,
             port: uiTestMode ? 0 : TSAccess.localPort,
@@ -111,9 +134,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 await host.handle(request)
             },
             createUpload: { [host] filename, destination, relativePath, transferId, isDirectory, destinationPath in
-                try await MainActor.run {
-                    guard !host.internet.reserved else { throw PlatformError("Sharing unavailable.",status:409) }
-                    return try host.transfer.createUploadFileWithLease(
+                guard await MainActor.run(body: { !host.internet.reserved }) else {
+                    throw PlatformError("Sharing unavailable.", status: 409)
+                }
+                return try await HTTPFileIO.run {
+                    try transfer.createUploadFileWithLease(
                         filename: filename,
                         destination: destination,
                         relativePath: relativePath,
@@ -128,7 +153,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                     guard !host.internet.reserved, let entry = host.transfer.download(for: token) else { return nil }
                     return (entry.url, entry.name)
                 }
-            }
+            },
+            localKeyURL: uiTestMode ? nil : LocalKeyStore.defaultURL
         )
         host.onDirectConfigChanged = { [server] config, done in
             guard let server else { done(nil); return }
@@ -158,7 +184,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                     fputs("[ui-test] server failed\n", stderr)
                     exit(1)
                 }
-                UITestHarness.run(delegate: self, args: CommandLine.arguments)
+                RunLoop.main.perform(inModes: [.default]) {
+                    MainActor.assumeIsolated {
+                        UITestHarness.run(delegate: self, args: CommandLine.arguments)
+                    }
+                }
             }
             return
         }
@@ -224,7 +254,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                     let hadInitialSnapshot = self.lastNetworkPathStatus != nil
                     self.lastNetworkPathStatus = status
                     if hadInitialSnapshot && status == .satisfied {
-                        self.tailnetRecovery.handleNetworkSatisfied(isConnected: self.host.access != nil)
+                        self.tailnetRecovery.handleNetworkSatisfied(isConnected: self.isTailnetOnline)
                     }
                 }
             }
@@ -236,6 +266,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     func applicationWillTerminate(_ notification: Notification) {
         host.internet.stop()
         shortcuts.configure(enabled: false)
+        #if !EASYREMOTE_RELEASE_APP || EASYREMOTE_UI_TEST
+        let uiTestMode = UITestHarness.isEnabled(CommandLine.arguments)
+        #else
+        let uiTestMode = false
+        #endif
+        if !uiTestMode, let server {
+            LocalKeyStore.remove(at: LocalKeyStore.defaultURL, matching: server.localKey)
+        }
         tailnetRecovery.stop()
         menuDiscoveryGen &+= 1
         pathMonitor?.cancel()
@@ -259,19 +297,25 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         await tailnetRecovery.performSync()
     }
 
+    private var isTailnetOnline: Bool { host.access?.online == true }
+
     private func executeTailnetSync(logErrors: Bool) async -> Bool {
-        let wasConnected = host.access != nil
+        let wasConnected = isTailnetOnline
         do {
             let access = try await TSAccess.connectWithGrace(wasConnected: wasConnected)
-            guard !Task.isCancelled else { return host.access != nil }
+            guard !Task.isCancelled else { return isTailnetOnline }
             await server.setRemoteURL(access.url)
             host.access = access
-            host.networkError = nil
+            host.networkError = access.online ? nil : TSAccess.AccessError.reconnecting.errorDescription
         } catch is CancellationError {
-            return host.access != nil
+            return isTailnetOnline
         } catch {
-            guard !Task.isCancelled else { return host.access != nil }
-            await server.setRemoteURL(nil)
+            guard !Task.isCancelled else { return isTailnetOnline }
+            if TSAccess.preservesRemoteOriginOnError(error) {
+                await server.markRemoteUnavailable()
+            } else {
+                await server.setRemoteURL(nil)
+            }
             host.access = nil
             host.networkError = error.localizedDescription
             if logErrors {
@@ -279,7 +323,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             }
         }
         mainWindow?.model.refreshLocal()
-        return host.access != nil
+        return isTailnetOnline
     }
 
     private static let peerItemTag = 100
@@ -373,15 +417,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     @objc private func checkForUpdates() {
+        showMainWindow(refreshPeers: false)
         switch updater.state {
         case .available(let release):
-            updater.install(release: release)
+            updater.presentAvailableUpdate(release)
         case .idle, .error:
             updater.checkForUpdates(manual: true)
         case .checking, .downloading, .verifying, .installing:
             break
         }
-        showMainWindow(refreshPeers: false)
     }
 
     func menuWillOpen(_ menu: NSMenu) {

@@ -1,5 +1,12 @@
 # EasyRemote changes
 
+## 1.0.2 · 2026-12-19
+
+* Integrated [TailRemote 2.3.1](https://github.com/LewisOrton/tailremote/compare/ad11d54aa2bdca07dc7a1bf3186b5a1128c199a8...fcf31442351744d04ca732b5cd0fa0e9da79eb20), including the macOS Tailscale Serve fix for App Store installations and restricted socket lookups.
+* Private sessions now support multiple viewer windows on one device, Display P3 capture, stereo Opus and an optional Ctrl/Command swap on supported desktops. The Mac app also supports Command-Q.
+* Tightened private session ownership, local management authentication, upload handling, privileged input checks and TailRTC packet handling. Internet sessions retain one-time Mac approval, local route preference and separate control and pointer channels.
+* Updated the inherited Linux and Windows sources. This release ships the Apple Silicon Mac build.
+
 ## 1.0.1 · 2026-12-18
 
 * TailRTC now handles Internet sharing as well as LAN and Tailscale. The Mac uses VideoToolbox for H.264. The Google WebRTC framework and its Swift package dependency have been removed.

@@ -7,7 +7,7 @@
 #include "wol/tr_wol.h"
 
 #ifndef TAILREMOTE_VERSION
-#define TAILREMOTE_VERSION "1.0.1"
+#define TAILREMOTE_VERSION "1.0.2"
 #endif
 
 typedef enum {
@@ -112,5 +112,7 @@ bool tr_panel_local_http_request(uint16_t port, const char *method, const char *
                                  int *http_status_out);
 bool tr_panel_post_local_direct(uint16_t port, const char *json_body, tr_panel_state_t *st,
                                 char *err_out, size_t err_cap);
+void tr_panel_init_state_defaults(tr_panel_state_t *st);
 void tr_panel_refresh_live_state(tr_panel_state_t *st, uint16_t host_port, bool fuzz_mode);
+void tr_panel_merge_live_state(tr_panel_state_t *dst, const tr_panel_state_t *src);
 void tr_panel_populate_preview_state(tr_panel_state_t *st);
