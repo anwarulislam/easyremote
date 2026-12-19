@@ -1,5 +1,10 @@
 # EasyRemote changes
 
+## 1.0.3 · 2026-12-20
+
+* Fixed a connection timeout on large Mac displays. The browser checks its H.264 capabilities and the Mac fits the picture to the negotiated video limits on both local and Internet routes.
+* The viewer requests a fresh frame if the first one goes missing and retries in SD if necessary. It waits for a picture before sending input and distinguishes a missing picture from a failed network connection.
+
 ## 1.0.2 · 2026-12-19
 
 * Integrated [TailRemote 2.3.1](https://github.com/LewisOrton/tailremote/compare/ad11d54aa2bdca07dc7a1bf3186b5a1128c199a8...fcf31442351744d04ca732b5cd0fa0e9da79eb20), including the macOS Tailscale Serve fix for App Store installations and restricted socket lookups.

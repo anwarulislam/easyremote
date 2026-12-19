@@ -238,8 +238,8 @@ export async function setAudioOffer(pc) {
   await applyOfferCandidates(pc, offer, [applyOpusStereo(offer.sdp), offer.sdp]);
 }
 
-export async function setViewerOffer(pc, display, fps, codec, preferHdr = false) {
-  const offer = await pc.createOffer();
+export async function setViewerOffer(pc, display, fps, codec, preferHdr = false, existingOffer = null) {
+  const offer = existingOffer ?? await pc.createOffer();
   const normalizedCodec = String(codec || 'auto').toUpperCase();
   const wantH264 = normalizedCodec === 'AUTO' || normalizedCodec === 'H264';
   const wantH265 = normalizedCodec === 'AUTO' || normalizedCodec === 'H265' || normalizedCodec === 'HEVC';

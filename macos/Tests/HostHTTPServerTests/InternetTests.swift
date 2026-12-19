@@ -3,6 +3,37 @@ import CryptoKit
 @testable import EasyRemote
 
 final class InternetTests: XCTestCase {
+    func testLargeDisplayFitsNegotiatedH264Level() {
+        let (_, limited) = TailRTCSession.resolveH264ProfileAndLimits("64001f")
+        let size = InternetVideoSize(width: 1920, height: 1200, limits: limited)
+        XCTAssertEqual(size.width, 1200)
+        XCTAssertEqual(size.height, 750)
+        XCTAssertEqual(size.dimensions(low: true).width, 600)
+        XCTAssertEqual(size.dimensions(low: true).height, 374)
+        let (_, capable) = TailRTCSession.resolveH264ProfileAndLimits("640032")
+        let full = InternetVideoSize(width: 1920, height: 1200, limits: capable)
+        XCTAssertEqual(full.width, 1920)
+        XCTAssertEqual(full.height, 1200)
+    }
+
+    func testInternetQualityModesStayInsideFrameAndRateLimits() {
+        for level in H264HighLevel.formats.values {
+            for (width, height) in [(1080, 1920), (1920, 1200), (5120, 2880), (640, 360)] {
+                let size = InternetVideoSize(width: width, height: height, limits: level.captureLimits)
+                for low in [false, true] {
+                    let (w, h) = size.dimensions(low: low)
+                    XCTAssertEqual(w % 2, 0)
+                    XCTAssertEqual(h % 2, 0)
+                    XCTAssertLessThanOrEqual(w, min(width, 1920))
+                    XCTAssertLessThanOrEqual(h, min(height, 1920))
+                    let blocks = ((w + 15) / 16) * ((h + 15) / 16)
+                    XCTAssertLessThanOrEqual(blocks, level.maxBlocks)
+                    XCTAssertLessThanOrEqual(blocks * (low ? 15 : 30), level.maxBlocksPerSecond)
+                }
+            }
+        }
+    }
+
     func testOnlyAuthorizedInputAndOnlyMotionOnUnreliableChannel() {
         let key = Data([5,0,0,4] + Array("KeyA".utf8))
         for bits in 0..<32 {

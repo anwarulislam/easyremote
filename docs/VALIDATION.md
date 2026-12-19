@@ -10,6 +10,14 @@ Mac  <================== direct WebRTC, DTLS/SRTP and SCTP =====================
 
 The site is static. The Worker checks Origin and limits upgrades. One enrolled host socket and a single pending viewer exchange JSON setup frames. The browser creates its offer locally before asking and sets it locally only after approval. The host and browser gather complete descriptions for one exchange. The signed answer covers request, viewer identity, grant and SDP. A successful selected pair and direct ready exchange precede capture. The broker drops the viewer socket on completion. The host keeps availability separate from media. See [wire contract](../shared/protocol/v1.md).
 
+## EasyRemote 1.0.3
+
+The original 640 × 360 pattern fit H.264 Level 3.1 and missed a failure on larger displays. With a 1920 × 1200 source the previous encoder received 9,000 blocks per picture where the negotiated limit was 3,600. This reproduced a session with working data channels and no video on both local and translated UDP routes.
+
+With generated NV12 frames Chrome received 1200 × 750 at Level 3.1 and 1920 × 1200 at Level 5.0. The translated UDP test also dropped the entire first picture from a static display and received a replacement. A separate test kept video running after the signaling socket closed. These scenarios use isolated local sockets and generated content. Physical cellular routing and real desktop capture still require separate checks.
+
+Chrome, Firefox and system WebKit each received two sessions over local routes. A same-router test with all local candidates removed timed out again. Both endpoints obtained public addresses from Cloudflare STUN, but a separate UDP check received no packets through those mappings. Both local control sockets received packets. This network cannot confirm cross-provider connectivity.
+
 ## EasyRemote 1.0.2
 
 The TailRemote 2.3.1 integration passed all nine TailRTC suites with and without address and undefined behavior sanitizers, including dual-stack session coverage. All 168 JavaScript tests and nine Worker tests passed. The private viewer smoke test, shortcut checks, five release contract tests, Mac UI smoke test and 240-step fuzzer also passed.

@@ -10,6 +10,8 @@ import {setTimeout as delay} from 'node:timers/promises'
 const network=process.env.EASYREMOTE_TEST_NAT?await (await import('./nat.mjs')).testNetwork():null
 const mappedOnly=network||!!process.env.EASYREMOTE_TEST_MAPPED
 const blocked=!!process.env.EASYREMOTE_TEST_BLOCKED
+const large=process.env.EASYREMOTE_TEST_LARGE==='1'
+const limited=process.env.EASYREMOTE_TEST_LEVEL31==='1'
 const useFirefox=process.env.EASYREMOTE_BROWSER==='firefox'
 const home=resolve('.build/firefox-test')
 mkdirSync('.build',{recursive:true})
@@ -35,6 +37,10 @@ try {
     browser=await firefox.launch({headless:true,env})
   }else browser=await chromium.launch({channel:'chrome',headless:true})
   const ctx=await browser.newContext({viewport:{width:1200,height:840}})
+  // Reproduce a browser that can only advertise its default H.264 Level 3.1.
+  if(limited)await ctx.addInitScript(()=>{
+    Object.defineProperty(navigator,'mediaCapabilities',{value:undefined})
+  })
   // Inspect the two real SCTP streams on our isolated generated-pattern peer.
   await ctx.addInitScript(()=>{
     const create=RTCPeerConnection.prototype.createDataChannel
@@ -80,11 +86,24 @@ try {
       }
     }
   },network?.viewerURL)
+  let expectedWidth=640
   const page=await ctx.newPage()
   page.on('pageerror',e=>console.log('Page error',e.message))
   page.on('websocket',ws=>{
     function frame(direction,payload){
       const m=JSON.parse(payload)
+      if(m.type==='rtc.answer'&&large){
+        const level=m.sdp.match(/profile-level-id=[0-9a-f]{4}([0-9a-f]{2})/i)?.[1]
+        if(limited)assert.equal(level,'1f')
+        // Each 16x10 step preserves the aspect ratio and even dimensions.
+        // Include browsers that report an intermediate level after probing.
+        const blocks={'1e':1350,'1f':3600,'20':5120,'28':8192,'29':8192,'2a':8704,'32':22080,'33':36864,'34':36864}[level]
+        assert.ok(blocks,'unexpected H.264 level '+level)
+        let steps=120
+        while(steps*Math.ceil(steps*10/16)>blocks)steps--
+        expectedWidth=steps*16
+        console.log('Negotiated level',parseInt(level,16),'for 1920x1200 capture')
+      }
       if(m.type==='access.request'){
         assert.equal(m.control,true)
         assert.equal(m.name,'')
@@ -142,10 +161,14 @@ try {
       console.log('PASS · no direct path, no desktop and no saved grant')
       break
     }
-    await page.waitForFunction(()=>document.querySelector('video').videoWidth===640 && document.querySelector('#direct').dataset.echo==='ok',null,{timeout:23000}).catch(async e=>{
+    await page.waitForFunction(()=>document.querySelector('video').videoWidth>0 && document.querySelector('#direct').dataset.echo==='ok',null,{timeout:23000}).catch(async e=>{
       console.log('Status',await page.innerText('#feedback'),await page.getAttribute('#direct','title'))
       throw e
     })
+    const dimensions=await page.evaluate(()=>[document.querySelector('video').videoWidth,document.querySelector('video').videoHeight])
+    assert.deepEqual(dimensions,[expectedWidth,large?expectedWidth*5/8:360])
+    assert.equal(await page.innerText('#quality'),'HD')
+    console.log('PASS · first picture',dimensions.join('x'))
     const route=await page.innerText('#direct')
     console.log('video + echo',n,Date.now()-t,'ms',route,await page.getAttribute('#direct','title'))
     if(mappedOnly){
@@ -164,9 +187,9 @@ try {
     console.log('PASS · control and pointer channel fixtures')
     if(n===1){
       await page.click('#quality')
-      await page.waitForFunction(()=>document.querySelector('video').videoWidth===320,null,{timeout:4000})
+      await page.waitForFunction(w=>document.querySelector('video').videoWidth===w,expectedWidth/2,{timeout:4000})
       await page.click('#quality')
-      await page.waitForFunction(()=>document.querySelector('video').videoWidth===640,null,{timeout:4000})
+      await page.waitForFunction(w=>document.querySelector('video').videoWidth===w,expectedWidth,{timeout:4000})
       console.log('PASS · direct quality switching')
     }
     if(n===1&&process.env.EASYREMOTE_TEST_OUTAGE){

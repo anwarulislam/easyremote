@@ -149,6 +149,18 @@ function withMockMediaCapabilities(decodingInfo, fn) {
   });
 }
 
+test('Internet viewer reuses the approved offer when negotiating large displays', async () => {
+  const offer = { type: 'offer', sdp: MAIN_AND_BASELINE_SDP + 'a=fingerprint:sha-256 00:11:22\r\n' };
+  await withMockMediaCapabilities(async () => ({ supported: true, smooth: true }), async () => {
+    const pc = makePc('');
+    pc.createOffer = () => assert.fail('A second offer could change the approved identity');
+    await setViewerOffer(pc, { pixelWidth: 1920, pixelHeight: 1920 }, 30, 'H264', false, offer);
+    assert.match(pc.calls.at(-1), /profile-level-id=4d0032/);
+    assert.match(pc.calls.at(-1), /a=fingerprint:sha-256 00:11:22\r\n/);
+    assert.match(offer.sdp, /profile-level-id=4d001f/);
+  });
+});
+
 test('setViewerOffer upgrades H.264 Main (4d00/4d40) at 30/60/120 fps and preserves packetization-mode=0', async () => {
   const expectedByFps = [
     [30, '32'],

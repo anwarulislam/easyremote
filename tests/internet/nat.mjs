@@ -13,6 +13,10 @@ export async function testNetwork(){
     .find(i=>i.family==='IPv4'&&!i.internal)?.address
   assert.ok(ip,'A live network interface is required for browser ICE')
   const sockets=[]
+  // Drop only the first video timestamp on each test Mac socket. STUN,
+  // DTLS, RTCP and the SCTP control channel must remain available.
+  const dropFirst=process.env.EASYREMOTE_TEST_STATIC==='1'
+  let dropped=0
   async function socket(address){
     const s=createSocket('udp4')
     sockets.push(s)
@@ -24,9 +28,15 @@ export async function testNetwork(){
   const mac={mappings:new Map(),packets:0},viewer={mappings:new Map(),packets:0}
   async function mapPort(src,port){
     const external=await socket(ip)
+    let lostTimestamp
     external.on('message',async(data,source)=>{
       const outgoing=src.mappings.get(source.port)
       if(source.address!==ip||!outgoing)return
+      if(dropFirst&&src===mac&&data.length>=12&&(data[0]>>6)===2&&(data[1]<192||data[1]>=224)){
+        const timestamp=data.readUInt32BE(4)
+        lostTimestamp??=timestamp
+        if(timestamp===lostTimestamp){dropped++;return}
+      }
       src.packets++
       const mapped=await outgoing
       mapped.send(data,port,ip)
@@ -58,6 +68,11 @@ export async function testNetwork(){
     port:await discovery('127.0.0.1',mac,viewer),
     viewerURL:'stun:'+ip+':'+await discovery(ip,viewer,mac),
     verify(){
+      if(dropFirst){
+        assert.ok(dropped>0,'Expected to withhold the first video frame')
+        console.log('PASS · static picture recovered after losing first frame',dropped)
+        dropped=0
+      }
       assert.ok(mac.packets>10&&viewer.packets>10,'Both mapped endpoints must carry traffic')
       console.log('PASS · bidirectional translated UDP',mac.packets,viewer.packets)
       mac.packets=viewer.packets=0

@@ -47,12 +47,16 @@ npm test --prefix signaling
 npm run build --prefix signaling
 EASYREMOTE_TEST_NAT=1 EASYREMOTE_TEST_OUTAGE=1 node tests/internet/direct.mjs
 EASYREMOTE_EXPECT_LOCAL=1 node tests/internet/direct.mjs
+EASYREMOTE_TEST_LARGE=1 EASYREMOTE_TEST_LEVEL31=1 EASYREMOTE_EXPECT_LOCAL=1 node tests/internet/direct.mjs
+EASYREMOTE_TEST_LARGE=1 EASYREMOTE_TEST_NAT=1 EASYREMOTE_TEST_STATIC=1 node tests/internet/direct.mjs
 EASYREMOTE_TEST_BLOCKED=1 node tests/internet/direct.mjs
 node tests/internet/webkit.mjs
 signaling/node_modules/.bin/playwright-core install firefox
 EASYREMOTE_BROWSER=firefox node tests/internet/direct.mjs
 EASYREMOTE_BROWSER=firefox EASYREMOTE_TEST_NAT=1 node tests/internet/direct.mjs
 ```
+
+The large-display test uses 1920 × 1200 NV12 frames. LEVEL31 disables the browser capability probe to exercise the default decoder limit in Chrome. STATIC keeps the picture still while the UDP translators discard its first video timestamp. The browser must receive a fresh picture without relying on desktop activity.
 
 The WebKit test launches an ephemeral macOS WKWebView with a hidden 390 × 706 viewport. This exercises WebKit's timer throttling without needing Safari remote automation. The Firefox test uses an isolated profile. Both request two fresh approvals and check generated video and a direct message. To test the deployed site and WSS broker, append `https://remote.anwar.bd` to either Node test command. These tests still need separate devices and networks to assess NAT traversal.
 
@@ -67,7 +71,7 @@ EASYREMOTE_TEST_BIN="$PWD/.build/integration/release/EasyRemote" EASYREMOTE_TEST
 
 ## Versioned releases
 
-Run `python3 scripts/set-version.py v1.0.2` with the new version, update the changelog and documentation, and squash-merge the reviewed PR into EasyRemote main before tagging the resulting commit. Push only the intended tag with `git push origin refs/tags/v1.0.2` after creating it locally. Numeric X.Y.Z tags with or without a leading v start the release workflow. It checks the tag's ancestry, stamps version metadata, tests the sources, rejects Mac packages of 1,000,000 bytes or more, verifies the archives and creates a public GitHub release. The website links to the latest release. The Worker deploy remains a separate operation from a published commit.
+Run `python3 scripts/set-version.py v1.0.3` with the new version, update the changelog and documentation, and squash-merge the reviewed PR into EasyRemote main before tagging the resulting commit. Push only the intended tag with `git push origin refs/tags/v1.0.3` after creating it locally. Numeric X.Y.Z tags with or without a leading v start the release workflow. It checks the tag's ancestry, stamps version metadata, tests the sources, rejects Mac packages of 1,000,000 bytes or more, verifies the archives and creates a public GitHub release. The website links to the latest release. The Worker deploy remains a separate operation from a published commit.
 
 The workflow uses `macos/package-adhoc.sh` only when no Apple credentials are configured. Release notes identify these builds as ad hoc signed and unnotarized. When any signing credential is present, the full signed path is required. Configure MACOS_CERT_P12, MACOS_CERT_PASSWORD, APPLE_ID, APPLE_TEAM_ID and APPLE_APP_PASSWORD to use `macos/release.sh`. Failed signing, notarization or validation stops publication. Windows and Linux version defaults follow the same script. Their packaging remains disabled.
 

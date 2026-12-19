@@ -4,7 +4,7 @@ Help someone on a Mac from a browser. The person at the Mac must approve every I
 
 [Open EasyRemote](https://remote.anwar.bd) · [Download for Mac](https://github.com/anwarulislam/easyremote/releases/latest) · [Build from source](docs/DEVELOPMENT.md) · [Test record](docs/VALIDATION.md)
 
-**EasyRemote 1.0.2 for Apple Silicon on macOS 13 or later.** Each Mac download is under 1 MB. The unpacked app is larger. This build is ad hoc signed for testing. It has no Apple Developer ID or notarization. Gatekeeper may prevent it from opening. The [release page](https://github.com/anwarulislam/easyremote/releases/tag/v1.0.2) has DMG, ZIP and tar.xz downloads, SHA-256 checksums and source. You can also [build locally](docs/DEVELOPMENT.md).
+**EasyRemote 1.0.3 for Apple Silicon on macOS 13 or later.** Each Mac download is under 1 MB. The unpacked app is larger. This build is ad hoc signed for testing. It has no Apple Developer ID or notarization. Gatekeeper may prevent it from opening. The [release page](https://github.com/anwarulislam/easyremote/releases/tag/v1.0.3) has DMG, ZIP and tar.xz downloads, SHA-256 checksums and source. You can also [build locally](docs/DEVELOPMENT.md).
 
 ## Connect
 
@@ -27,6 +27,7 @@ The HD/SD button changes capture output resolution and frame rate. The host choo
 ## Troubleshooting
 
 * **Unavailable** can mean offline, muted, busy, invalid ID or disabled sharing. Check the Internet switch, status and local permissions. Reset ID revokes the current ID online. Old links then stop working.
+* **Connected but no screen video** means the Mac approved the session and the browser received no picture. Update the Mac app, check Screen Recording permission, then reload the website and reconnect. Versions through 1.0.2 could show a direct connection error for this problem on large displays.
 * **Direct connection failed** means the peers could not complete a direct session. Try another network. Carrier NAT, UDP filtering and restrictive firewalls can prevent a connection. Tailscale and LAN are separate options that must be enabled explicitly. EasyRemote never falls back to a relay in Internet mode.
 * **Device key changed** means the browser's saved identity differs. Stop and confirm the new identity with the Mac owner before forgetting that entry.
 * **Control unavailable** means the owner needs to grant Accessibility and then approve control on a new request. Internet control is disabled on secure input fields and the locked desktop. Use the menu bar to stop sharing at any time.
