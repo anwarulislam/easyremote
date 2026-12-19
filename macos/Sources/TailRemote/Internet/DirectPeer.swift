@@ -2,37 +2,89 @@ import AppKit
 import Carbon
 import ScreenCaptureKit
 
+// Internet mode shares the private viewer's H.264 block and frame-rate budgets.
+// Keep the approved display's aspect ratio and the existing 1920-pixel cap.
+struct InternetVideoSize {
+    let width: Int
+    let height: Int
+
+    init(width: Int, height: Int, limits: CaptureLimits) {
+        (self.width, self.height) = MediaCapture.fittedPixelSize(
+            width: width, height: height, fps: 30, limits: limits, maxSize: (1920, 1920))
+    }
+
+    func dimensions(low: Bool) -> (width: Int, height: Int) {
+        if !low { return (width, height) }
+        return (max(2, width / 4 * 2), max(2, height / 4 * 2))
+    }
+}
+
 private final class ScreenSource: NSObject, SCStreamOutput, SCStreamDelegate {
     let session: TailRTCSession
     let failed: () -> Void
+    let queue = DispatchQueue(label: "bd.anwar.easyremote.capture", qos: .userInteractive)
+    // Accessed on the capture queue. Static desktops may produce no new frame
+    // after the first keyframe, even when the receiver requests another one.
+    private var latest: CVPixelBuffer?
+    private var lastRefresh = 0.0
     init(_ session: TailRTCSession, failed: @escaping () -> Void) {
         self.session = session
         self.failed = failed
     }
     func stream(_ stream: SCStream, didStopWithError error: Error) { failed() }
     func stream(_ stream: SCStream, didOutputSampleBuffer sample: CMSampleBuffer, of type: SCStreamOutputType) {
-        guard type == .screen, sample.isValid, let image = sample.imageBuffer else { return }
-        push(image)
+        guard type == .screen, sample.isValid,
+              let info = CMSampleBufferGetSampleAttachmentsArray(sample, createIfNecessary: false)
+                as? [[SCStreamFrameInfo: Any]], let value = info.first?[.status] as? Int else { return }
+        switch SCFrameStatus(rawValue: value) {
+        case .started, .complete:
+            if let image = sample.imageBuffer { push(image) }
+        case .idle: break
+        default: latest = nil
+        }
     }
-    func push(_ image: CVPixelBuffer) {
-        session.pushVideoFrame(image, timestampNs: Int64(DispatchTime.now().uptimeNanoseconds), forceKeyFrame: false)
+
+    private func push(_ image: CVPixelBuffer, keyframe: Bool = false) {
+        latest = image
+        session.pushVideoFrame(image, timestampNs: Int64(DispatchTime.now().uptimeNanoseconds), forceKeyFrame: keyframe)
+    }
+
+    func refresh() {
+        queue.async { [weak self] in
+            guard let self, let image = self.latest else { return }
+            let now = ProcessInfo.processInfo.systemUptime
+            guard now - self.lastRefresh >= 0.5 else { return }
+            self.lastRefresh = now
+            self.push(image, keyframe: true)
+        }
     }
 
     #if DEBUG
-    func testFrame(low: Bool) {
-        let width = low ? 320 : 640, height = low ? 180 : 360
-        var buffer: CVPixelBuffer?
-        CVPixelBufferCreate(nil, width, height, kCVPixelFormatType_32BGRA, nil, &buffer)
-        guard let buffer else { return }
-        CVPixelBufferLockBaseAddress(buffer, [])
-        let base = CVPixelBufferGetBaseAddress(buffer)!
-        let phase = Int(ProcessInfo.processInfo.systemUptime * 5)
-        for y in 0..<height {
-            let row = base.advanced(by: y * CVPixelBufferGetBytesPerRow(buffer)).assumingMemoryBound(to: UInt32.self)
-            for x in 0..<width { row[x] = ((x / 80 + y / 60 + phase) % 2 == 0) ? 0xff102e2d : 0xff64e9ae }
+    private let still = ProcessInfo.processInfo.environment["EASYREMOTE_TEST_STATIC"] == "1"
+
+    func testFrame(width: Int, height: Int) {
+        queue.async { [weak self] in
+            guard let self else { return }
+            if self.still, let last = self.latest, CVPixelBufferGetWidth(last) == width { return }
+            // Use the same bi-planar video format as ScreenCaptureKit.
+            var output: CVPixelBuffer?
+            CVPixelBufferCreate(nil, width, height, kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange,
+                                [kCVPixelBufferIOSurfacePropertiesKey: [:]] as CFDictionary, &output)
+            guard let output, CVPixelBufferLockBaseAddress(output, []) == kCVReturnSuccess else { return }
+            let luma = CVPixelBufferGetBaseAddressOfPlane(output, 0)!
+            let stride = CVPixelBufferGetBytesPerRowOfPlane(output, 0)
+            let phase = Int(ProcessInfo.processInfo.systemUptime * 5)
+            for y in 0..<height {
+                let row = luma.advanced(by: y * stride)
+                for x in Swift.stride(from: 0, to: width, by: 80) {
+                    memset(row.advanced(by: x), (x / 80 + y / 60 + phase) % 2 == 0 ? 36 : 200, min(80, width - x))
+                }
+            }
+            memset(CVPixelBufferGetBaseAddressOfPlane(output, 1)!, 128,
+                   CVPixelBufferGetBytesPerRowOfPlane(output, 1) * CVPixelBufferGetHeightOfPlane(output, 1))
+            CVPixelBufferUnlockBaseAddress(output, [])
+            self.push(output)
         }
-        CVPixelBufferUnlockBaseAddress(buffer, [])
-        push(buffer)
     }
     #endif
 }
@@ -54,14 +106,15 @@ final class DirectPeer: NSObject {
     private var capture: SCStream?
     private var input: PlatformInputSession?
     private var frames: ScreenSource!
-    private var fullSize = (width: 640, height: 360)
+    private var captureLimits: CaptureLimits?
+    private var size: InternetVideoSize?
     private var lowBandwidth = false
     private var qualityTask: Task<Void, Never>?
-    private func configuration() -> SCStreamConfiguration {
+    private func configuration(_ size: InternetVideoSize) -> SCStreamConfiguration {
         let config = SCStreamConfiguration()
-        let factor = lowBandwidth ? 4 : 2
-        config.width = max(2, fullSize.width / factor * 2)
-        config.height = max(2, fullSize.height / factor * 2)
+        let dimensions = size.dimensions(low: lowBandwidth)
+        config.width = dimensions.width
+        config.height = dimensions.height
         config.showsCursor = true
         config.pixelFormat = kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange
         config.minimumFrameInterval = CMTime(value: 1, timescale: lowBandwidth ? 15 : 30)
@@ -73,13 +126,13 @@ final class DirectPeer: NSObject {
         _ = session?.updateStream(maxBitrateMbps: lowBandwidth ? 4 : 25, updateBitrate: true,
                                   fps: lowBandwidth ? 15 : 30)
         session?.armKeyFrame()
-        guard let capture else { return }
+        guard let capture, let size else { return }
         let previous = qualityTask
         qualityTask = Task { [weak self] in
             await previous?.value
             guard let self, !closed else { return }
             do {
-                try await capture.updateConfiguration(configuration())
+                try await capture.updateConfiguration(configuration(size))
                 session?.armKeyFrame()
             } catch { fail() }
         }
@@ -134,6 +187,7 @@ final class DirectPeer: NSObject {
             self?.receive(data, pointer: pointer, binary: binary)
         }
         frames = ScreenSource(transport) { [weak self] in Task { @MainActor in self?.fail() } }
+        transport.onKeyframeRequest = { [weak frames] in frames?.refresh() }
         #if DEBUG
         if pattern, let raw = ProcessInfo.processInfo.environment["EASYREMOTE_TEST_STUN_PORT"],
            let port = UInt16(raw), port > 1024 {
@@ -148,6 +202,7 @@ final class DirectPeer: NSObject {
                                                  hostIPs: route.hostIPs, direct: true)
         let answer = try await transport.negotiateOffer(options, onNegotiated: nil)
         guard !closed, Self.valid(answer.sdp) else { throw InternetError.invalid }
+        captureLimits = answer.captureLimits
         return answer.sdp
     }
 
@@ -184,15 +239,18 @@ final class DirectPeer: NSObject {
                 connected((onLAN ? "Local · " : "") + selected)
                 guard !closed else { return }
                 try await startCapture()
-                var tick = 0
+                var nextPing = ProcessInfo.processInfo.systemUptime + 2
                 while !closed {
                     try await Task.sleep(nanoseconds: 100_000_000)
                     if ProcessInfo.processInfo.systemUptime - lastPing >= 6 { return fail() }
                     #if DEBUG
-                    if pattern { frames.testFrame(low: lowBandwidth) }
+                    if pattern, let size {
+                        let dimensions = size.dimensions(low: lowBandwidth)
+                        frames.testFrame(width: dimensions.width, height: dimensions.height)
+                    }
                     #endif
-                    tick += 1
-                    if tick % 20 == 0 {
+                    if ProcessInfo.processInfo.systemUptime >= nextPing {
+                        nextPing = ProcessInfo.processInfo.systemUptime + 2
                         guard pair() != nil else { return fail() }
                         send("session.ping")
                     }
@@ -202,19 +260,24 @@ final class DirectPeer: NSObject {
     }
 
     private func startCapture() async throws {
+        guard let captureLimits else { throw InternetError.invalid }
         #if DEBUG
-        if pattern { return }
+        if pattern {
+            let large = ProcessInfo.processInfo.environment["EASYREMOTE_TEST_LARGE"] == "1"
+            size = InternetVideoSize(width: large ? 1920 : 640, height: large ? 1200 : 360, limits: captureLimits)
+            return
+        }
         #endif
         let content = try await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: true)
         guard !closed, CGPreflightScreenCaptureAccess(), InternetHost.unlocked,
               let display = content.displays.first(where: { $0.displayID == displayID }) else { throw InternetError.invalid }
         let excluded = content.applications.filter { $0.processID == getpid() }
         let filter = SCContentFilter(display: display, excludingApplications: excluded, exceptingWindows: [])
-        let scale = min(1.0, 1920.0 / Double(max(display.width, display.height)))
-        fullSize = (Int(Double(display.width) * scale), Int(Double(display.height) * scale))
-        let config = configuration()
+        let size = InternetVideoSize(width: display.width, height: display.height, limits: captureLimits)
+        self.size = size
+        let config = configuration(size)
         let stream = SCStream(filter: filter, configuration: config, delegate: frames)
-        try stream.addStreamOutput(frames, type: .screen, sampleHandlerQueue: DispatchQueue(label:"bd.anwar.easyremote.capture"))
+        try stream.addStreamOutput(frames, type: .screen, sampleHandlerQueue: frames.queue)
         capture = stream
         try await stream.startCapture()
         guard !closed else { try? await stream.stopCapture(); return }
@@ -252,6 +315,7 @@ final class DirectPeer: NSObject {
         guard !pointer, let m = try? JSONSerialization.jsonObject(with: data) as? [String:Any],
               m["requestId"] as? String == request else { return }
         switch m["type"] as? String {
+        case "video.keyframe" where ready: frames.refresh()
         case "video.quality" where ready:
             guard let low = m["low"] as? Bool, low != lowBandwidth else { return }
             lowBandwidth = low

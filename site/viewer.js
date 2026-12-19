@@ -1,4 +1,5 @@
 import {normalize,display,recents,replace,remember,fingerprint,selected,applyDirectAnswer} from './identity.mjs'
+import {setViewerOffer} from '../web/codec.js'
 import {inputSender,installInput} from '../web/input.js'
 import {createZoom,createDesktopView} from '../web/zoom.js'
 import {createMagnifier} from '../web/magnifier.js'
@@ -82,12 +83,13 @@ const errors={
   'access.expired':'This request expired. A new request needs approval.',
   'access.cancel':'Request canceled.',
   failed:'A direct connection could not be established. Retry on a different network, or ask the host for a Tailscale or LAN link.',
+  video:'Connected to the Mac, but no screen video arrived. Update EasyRemote on the Mac and check its Screen Recording permission, then reconnect.',
   ended:'Session ended. A new session needs fresh approval.',
   changed:'The device key has changed. Confirm the Mac’s identity with its owner and forget the saved computer before requesting again.'
 }
 if(params.has('result')){
   const result=params.get('result')
-  if(['ended','failed'].includes(result))text('feedback',errors[result])
+  if(['ended','failed','video'].includes(result))text('feedback',errors[result])
   history.replaceState(null,'','/')
 }
 let current
@@ -104,9 +106,9 @@ class Attempt {
     this.deadline=setTimeout(()=>this.end('access.expired'),55000)
     const pc=this.pc=new RTCPeerConnection({iceServers:[{urls:'stun:stun.cloudflare.com:3478'}],bundlePolicy:'max-bundle'})
     const receiver=pc.addTransceiver('video',{direction:'recvonly'})
-    const codecs=RTCRtpReceiver.getCapabilities('video').codecs.filter(c=>c.mimeType.toLowerCase()==='video/h264')
-    if(!codecs.length||!receiver.setCodecPreferences)throw Error('H.264 unavailable')
-    receiver.setCodecPreferences(codecs)
+    const codecs=RTCRtpReceiver.getCapabilities('video').codecs
+    if(!codecs.some(c=>/^video\/h264$/i.test(c.mimeType))||!receiver.setCodecPreferences)throw Error('H.264 unavailable')
+    receiver.setCodecPreferences(codecs.filter(c=>/^video\/(h264|rtx)$/i.test(c.mimeType)))
     const dc=this.dc=pc.createDataChannel('control',{ordered:true})
     this.mouse=pc.createDataChannel('pointer',{ordered:false,maxRetransmits:0})
     pc.ontrack=e=>{if(this.active&&e.track.kind==='video')$('screen').srcObject=new MediaStream([e.track])}
@@ -171,7 +173,10 @@ class Attempt {
       clearTimeout(this.deadline)
       this.deadline=setTimeout(()=>this.end('failed'),20000)
       text('progress','Approved. Checking local and Internet connections…')
-      await this.pc.setLocalDescription(this.offer)
+      // Probe the largest Internet capture before gathering. Reuse the exact
+      // offer whose DTLS fingerprint was sent with the approval request.
+      await setViewerOffer(this.pc,{pixelWidth:1920,pixelHeight:1920},30,'H264',false,this.offer)
+      if(!this.active)return
       await waitForCandidates(this.pc)
       if(!this.active)return
       const sdp=this.pc.localDescription.sdp
@@ -214,17 +219,40 @@ class Attempt {
     $('direct').title=this.pair
     text('permission',this.control?'View & control':'View only')
     if(location.hostname==='127.0.0.1'||location.hostname==='localhost'||new URL(location.href).searchParams.has('test'))this.direct('test.echo')
-    $('quality').onclick=()=>{
-      const low=$('quality').getAttribute('aria-pressed')!=='true'
+    const quality=low=>{
       $('quality').setAttribute('aria-pressed',String(low))
       text('quality',low?'SD':'HD')
       this.direct('video.quality',{low})
     }
+    $('quality').onclick=()=>{
+      clearTimeout(this.retrySD)
+      quality($('quality').getAttribute('aria-pressed')!=='true')
+    }
     const video=$('screen')
-    const seen=()=>{if(this.active&&video.videoWidth){remember(id,this.keyHash);render()}}
-    video.onplaying=seen
-    if(video.readyState>=2)seen()
-    this.videoTimeout=setTimeout(()=>{if(!video.videoWidth)this.end('failed')},12000)
+    const seen=()=>{
+      if(!this.active||this.hasPicture||!video.videoWidth||video.readyState<2)return
+      this.hasPicture=true
+      this.clearStartup()
+      remember(id,this.keyHash)
+      render()
+    }
+    video.onplaying=video.onloadeddata=seen
+    // A static Mac may have no new capture to send after a lost keyframe.
+    // Older hosts understand the SD request and will rebuild their encoder.
+    this.refresh=setInterval(()=>{
+      seen()
+      if(this.active&&!this.hasPicture)this.direct('video.keyframe')
+    },1500)
+    this.retrySD=setTimeout(()=>{
+      seen()
+      if(this.active&&!this.hasPicture)quality(true)
+    },4000)
+    this.videoTimeout=setTimeout(()=>{
+      seen()
+      if(!this.hasPicture)this.end('video')
+    },12000)
+    seen()
+    video.muted=true
     video.play().catch(()=>{})
     const stage=$('stage'),touch=matchMedia('(pointer: coarse)').matches||navigator.maxTouchPoints>0
     const zoom=touch?createZoom(stage,video):createDesktopView(stage,video,$('desktopExtent'),()=>1)
@@ -235,7 +263,7 @@ class Attempt {
       magnifier:touch?createMagnifier($('cursorMagnifier'),video,zoom):null,softKeyboard:$('softKeyboard'),
       mode:()=>mode,getHost:()=>({platform:'macos'}),cancelPending:()=>sender.cancelPending(),
       send:event=>{
-        if(!this.active||!this.control||this.dc.bufferedAmount>65536)return false
+        if(!this.active||!this.hasPicture||!this.control||this.dc.bufferedAmount>65536)return false
         if(event.type==='text'){
           for(const character of event.text)this.dc.send(JSON.stringify({type:'input.text',requestId:this.requestId,text:character}))
           return true
@@ -251,10 +279,17 @@ class Attempt {
     }
     stage.focus()
   }
+  clearStartup(){
+    clearInterval(this.refresh)
+    clearTimeout(this.retrySD)
+    clearTimeout(this.videoTimeout)
+  }
   end(reason){
     if(!this.active)return
     this.active=false
-    clearTimeout(this.deadline);clearTimeout(this.videoTimeout);clearTimeout(this.fallback);clearInterval(this.pulse)
+    this.clearStartup()
+    $('screen').onplaying=$('screen').onloadeddata=null
+    clearTimeout(this.deadline);clearTimeout(this.fallback);clearInterval(this.pulse)
     this.input?.releaseAll(false)
     this.direct('session.end')
     this.signal('access.cancel')
@@ -267,7 +302,7 @@ class Attempt {
     text('feedback',errors[reason]||errors.failed)
     current=null
     // Dispose of the private viewer's global input listeners after a session.
-    if(this.ready&&!this.leaving)location.replace('/?result='+(reason==='ended'?'ended':'failed'))
+    if(this.ready&&!this.leaving)location.replace('/?result='+(['ended','video'].includes(reason)?reason:'failed'))
   }
 }
 $('requestButton').disabled=false
