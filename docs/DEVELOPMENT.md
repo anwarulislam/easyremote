@@ -67,7 +67,7 @@ EASYREMOTE_TEST_BIN="$PWD/.build/integration/release/EasyRemote" EASYREMOTE_TEST
 
 ## Versioned releases
 
-Run `python3 scripts/set-version.py v1.0.1` with the new version, update the changelog and documentation, and commit to EasyRemote main before tagging. Push only the intended tag with `git push origin refs/tags/v1.0.1` after creating it locally. Numeric X.Y.Z tags with or without a leading v start the release workflow. It checks the tag's ancestry, stamps version metadata, tests the sources, rejects Mac packages of 1,000,000 bytes or more, verifies the archives and creates a public GitHub release. The website links to the latest release. The Worker deploy remains a separate operation from a published commit.
+Run `python3 scripts/set-version.py v1.0.2` with the new version, update the changelog and documentation, and squash-merge the reviewed PR into EasyRemote main before tagging the resulting commit. Push only the intended tag with `git push origin refs/tags/v1.0.2` after creating it locally. Numeric X.Y.Z tags with or without a leading v start the release workflow. It checks the tag's ancestry, stamps version metadata, tests the sources, rejects Mac packages of 1,000,000 bytes or more, verifies the archives and creates a public GitHub release. The website links to the latest release. The Worker deploy remains a separate operation from a published commit.
 
 The workflow uses `macos/package-adhoc.sh` only when no Apple credentials are configured. Release notes identify these builds as ad hoc signed and unnotarized. When any signing credential is present, the full signed path is required. Configure MACOS_CERT_P12, MACOS_CERT_PASSWORD, APPLE_ID, APPLE_TEAM_ID and APPLE_APP_PASSWORD to use `macos/release.sh`. Failed signing, notarization or validation stops publication. Windows and Linux version defaults follow the same script. Their packaging remains disabled.
 
@@ -92,8 +92,10 @@ Origin is anwarulislam/easyremote. The mirror workflow fetches only LewisOrton/t
 
 ```sh
 git fetch --no-tags upstream main
-git log --oneline main..upstream/main
+git log --oneline "$(cat docs/upstream/revision)"..upstream/main
 git push origin refs/remotes/upstream/main:refs/heads/tailremote-main
 ```
+
+Squash merges leave upstream ancestry out of main. The [recorded revision](upstream/revision) is the base for the next update. On a feature branch from current main, apply only the range since that commit with `git diff --binary "$(cat docs/upstream/revision)" upstream/main | git apply --3way --index`. Resolve differences against EasyRemote's identity, workflows and Internet transport. Refresh the reference documents, record the reviewed upstream SHA, test and open a PR.
 
 The reference fork is tailremote-fork. Both source remotes have disabled push URLs in the development checkout. Documents under upstream and translated READMEs under i18n describe legacy TailRemote. For future ports see plan.md.

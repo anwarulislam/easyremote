@@ -10,6 +10,12 @@ Mac  <================== direct WebRTC, DTLS/SRTP and SCTP =====================
 
 The site is static. The Worker checks Origin and limits upgrades. One enrolled host socket and a single pending viewer exchange JSON setup frames. The browser creates its offer locally before asking and sets it locally only after approval. The host and browser gather complete descriptions for one exchange. The signed answer covers request, viewer identity, grant and SDP. A successful selected pair and direct ready exchange precede capture. The broker drops the viewer socket on completion. The host keeps availability separate from media. See [wire contract](../shared/protocol/v1.md).
 
+## EasyRemote 1.0.2
+
+The TailRemote 2.3.1 integration passed all nine TailRTC suites with and without address and undefined behavior sanitizers, including dual-stack session coverage. All 168 JavaScript tests and nine Worker tests passed. The private viewer smoke test, shortcut checks, five release contract tests, Mac UI smoke test and 240-step fuzzer also passed.
+
+With the local Worker and generated frames, Chrome and Firefox selected local routes on repeat connections. System WebKit received two sessions. Chrome also completed two mapped-only sessions via the local UDP translators, switched resolution, kept receiving video during a signaling outage and failed closed with no candidates. Each new session required a new approval. These tests do not exercise a physical cellular network, a real Tailscale Serve installation, or live desktop input.
+
 ## EasyRemote 1.0.1
 
 Internet, LAN and Tailscale use the same TailRTC and VideoToolbox implementation. The browser provides its own WebRTC stack. Internet sharing enables additional checks only after approval. The host asks Cloudflare STUN for an IPv4 or IPv6 mapping on its bound UDP socket. It checks the source, response framing, transaction ID and any fingerprint before adding a server-reflexive candidate. Discovery cannot authorize a peer. The controlling browser must nominate a route using authenticated ICE and present the DTLS identity agreed at approval. Local candidates get a head start. Private sessions do not invoke this discovery service.

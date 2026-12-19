@@ -4,7 +4,7 @@ Help someone on a Mac from a browser. The person at the Mac must approve every I
 
 [Open EasyRemote](https://remote.anwar.bd) · [Download for Mac](https://github.com/anwarulislam/easyremote/releases/latest) · [Build from source](docs/DEVELOPMENT.md) · [Test record](docs/VALIDATION.md)
 
-**EasyRemote 1.0.1 for Apple Silicon on macOS 13 or later.** Each Mac download is under 1 MB. The unpacked app is larger. This build is ad hoc signed for testing. It has no Apple Developer ID or notarization. Gatekeeper may prevent it from opening. The [release page](https://github.com/anwarulislam/easyremote/releases/tag/v1.0.1) has DMG, ZIP and tar.xz downloads, SHA-256 checksums and source. You can also [build locally](docs/DEVELOPMENT.md).
+**EasyRemote 1.0.2 for Apple Silicon on macOS 13 or later.** Each Mac download is under 1 MB. The unpacked app is larger. This build is ad hoc signed for testing. It has no Apple Developer ID or notarization. Gatekeeper may prevent it from opening. The [release page](https://github.com/anwarulislam/easyremote/releases/tag/v1.0.2) has DMG, ZIP and tar.xz downloads, SHA-256 checksums and source. You can also [build locally](docs/DEVELOPMENT.md).
 
 ## Connect
 
