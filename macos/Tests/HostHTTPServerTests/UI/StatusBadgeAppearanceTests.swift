@@ -76,10 +76,11 @@ final class StatusBadgeAppearanceTests: XCTestCase {
             selectedDirectAddress: "",
             directError: nil,
             directCopied: false,
+            internetStatus: "Offline",
             shareTab: .direct,
             aiCopiedTarget: nil,
             updaterState: .idle,
-            appVersion: "2.2.0"
+            appVersion: "1.0.2"
         )
     }
 
